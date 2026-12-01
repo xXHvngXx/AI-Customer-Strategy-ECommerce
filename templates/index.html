@@ -9,12 +9,11 @@
     
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="/static/css/style.css?v=2.9">
+    <link rel="stylesheet" href="/static/css/style.css?v=3.6">
     <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
 </head>
 <body>
 
-    <!-- SIDEBAR (MENU NGĂN CÁCH GẠCH NGANG) -->
     <div class="sidebar" id="sidebar">
         <div class="sidebar-header">
             <div class="d-flex align-items-center gap-2">
@@ -46,22 +45,32 @@
                 </a>
             </li>
             <li class="nav-item">
-                <a href="#" class="nav-link">
+                <a href="#" class="nav-link" onclick="switchPage(event, 'settings-page')">
                     <i class="fa-solid fa-gear"></i> Cài đặt AI
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="/xgb-lab" class="nav-link">
+                    <i class="fa-solid fa-flask-vial text-info"></i> Phòng Lab XGBoost
                 </a>
             </li>
         </ul>
         
         <div class="position-absolute bottom-0 start-0 w-100 p-3 text-muted small border-top border-secondary bg-dark bg-opacity-50">
-            <p class="m-0 sys-status" style="font-size:14px;line-height:2;color:#e6edf3;"><i id="serverPingIcon" class="fa-solid fa-server ping-checking" style="color:#e6edf3;"></i> <span class="sys-label" style="color:#e6edf3;font-weight:600;">Server:</span> <span id="serverPingText" class="ping-checking" style="color:#e6edf3;font-weight:800;">Đang kiểm tra...</span><br><i class="fa-solid fa-brain sys-engine-icon mt-1" style="color:#58a6ff;"></i> <span class="sys-label" style="color:#e6edf3;font-weight:600;">Engine:</span> <span class="sys-engine" style="color:#58a6ff;font-weight:800;text-shadow:0 0 10px rgba(88,166,255,0.5);">XGBoost v2.1</span></p>
+            <p class="m-0 sys-status" style="font-size:14px;line-height:2;color:#e6edf3;">
+                <i id="serverPingIcon" class="fa-solid fa-server ping-checking" style="color:#e6edf3;"></i>
+                <span class="sys-label" style="color:#e6edf3;font-weight:600;">Server:</span>
+                <span id="serverPingText" class="ping-checking" style="color:#e6edf3;font-weight:800;">Đang kiểm tra...</span><br>
+                <i class="fa-solid fa-brain sys-engine-icon mt-1" style="color:#58a6ff;"></i>
+                <span class="sys-label" style="color:#e6edf3;font-weight:600;">Engine:</span>
+                <span class="sys-engine" style="color:#58a6ff;font-weight:800;text-shadow:0 0 10px rgba(88,166,255,0.5);">XGBoost v2.1</span>
+            </p>
         </div>
     </div>
 
-    <!-- MAIN CONTENT -->
     <div class="main-content" id="mainContent">
         <button class="toggle-btn floating-toggle" id="toggleSidebarOutside" title="Mở rộng Menu"><i class="fa-solid fa-bars"></i></button>
 
-        <!-- BANNER CHUNG CHO CÁC TRANG -->
         <div class="dashboard-banner">
             <h3 class="m-0 fw-bold text-light" style="letter-spacing: 1px;">DATA & AI COMMAND CENTER</h3>
             <div>
@@ -69,7 +78,6 @@
             </div>
         </div>
 
-        <!-- ================= TIN TỨC CHẠY NGANG (NEWS TICKER) ĐÃ ĐƯỢC DỜI LÊN ĐÂY ================= -->
         <div class="news-ticker-container">
             <div class="news-ticker-title"><i class="fa-solid fa-earth-americas"></i> TIN TỨC THẾ GIỚI</div>
             <div class="news-ticker-content" id="newsTickerContent">
@@ -77,11 +85,8 @@
             </div>
         </div>
 
-        <!-- ============================================== -->
         <!-- TRANG 1: DASHBOARD -->
-        <!-- ============================================== -->
         <div id="dashboard-page" class="page-section {% if not batch_success and not batch_error %}active-page{% endif %}">
-            <!-- CAROUSEL -->
             <div class="carousel-container">
                 <div class="carousel-track">
                     <div class="carousel-slide" style="background-image: url('https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1600&q=80');">
@@ -111,8 +116,7 @@
                 </div>
             </div>
 
-            <!-- KPI METRICS -->
-            <div class="row mb-4">
+            <div class="row mb-4 g-3">
                 <div class="col-md-3">
                     <div class="card metric-card p-3 h-100">
                         <h6>Thuật toán Cốt lõi</h6>
@@ -139,20 +143,23 @@
                 </div>
             </div>  
 
-            <!-- FEATURE IMPORTANCE & EXPERT COMMENTARY -->
-            <div class="row mb-4">
-                <!-- CỘT TRÁI: BIỂU ĐỒ TRỌNG SỐ (Chiếm 7 phần) -->
-                <div class="col-md-7">
+            <div class="row mb-4 g-3">
+                <div class="col-md-4">
                     <div class="card p-4 h-100">
-                        <h5 class="text-success mb-3 fw-bold"><i class="fa-solid fa-chart-column"></i> Trọng số Đặc trưng (Feature Importance)</h5>
-                        <div id="featureImportanceChart" style="width:100%; height:320px;"></div>
+                        <h5 class="text-success mb-3 fw-bold"><i class="fa-solid fa-chart-column"></i> Trọng số Đặc trưng</h5>
+                        <div id="featureImportanceChart" style="width:100%; height:310px;"></div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card p-4 h-100">
+                        <h5 class="text-info mb-3 fw-bold"><i class="fa-solid fa-chart-pie"></i> Cơ cấu Phân khúc Thực tế</h5>
+                        <div id="segmentDistributionChart" style="width:100%; height:310px;"></div>
                     </div>
                 </div>
                 
-                <!-- CỘT PHẢI: TRÍCH DẪN CHUYÊN GIA (Chiếm 5 phần) -->
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <div class="d-flex flex-column h-100 justify-content-between" id="expertQuotesContainer">
-                        <!-- Hiệu ứng loading mờ mờ trong lúc chờ API tải tin -->
                         <div class="commentary-card mb-3 opacity-50">
                             <div class="commentary-title">
                                 <i class="fa-solid fa-spinner fa-spin quote-icon"></i> Đang tải nhận định chuyên gia...
@@ -163,20 +170,33 @@
             </div>
         </div>
 
-        <!-- ============================================== -->
-        <!-- TRANG 2: BATCH UPLOAD (XỬ LÝ LÔ) -->
-        <!-- ============================================== -->
+        <!-- TRANG 2: BATCH UPLOAD -->
         <div id="batch-page" class="page-section {% if batch_success or batch_error %}active-page{% endif %}">
             <div class="card p-4 mb-5">
-                <h4 class="text-success mb-4 fw-bold"><i class="fa-solid fa-layer-group"></i> Xử lý Phân lớp Dữ liệu Hàng loạt (Batch)</h4>
-                <form action="/predict-batch" method="POST" enctype="multipart/form-data" class="p-4 border border-secondary border-dashed rounded bg-dark bg-opacity-25 text-center">
-                    <i class="fa-solid fa-cloud-arrow-up fs-1 text-muted mb-3"></i>
-                    <div class="mb-4 w-50 mx-auto">
-                        <input type="file" name="file" class="form-control bg-dark text-light border-secondary" accept=".csv" required>
-                        <div class="form-text text-muted mt-2">Định dạng hỗ trợ: .CSV (Bắt buộc chứa 3 cột: Recency, Frequency, Monetary).</div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+                    <h4 class="text-success m-0 fw-bold"><i class="fa-solid fa-layer-group"></i> Xử lý Phân lớp Dữ liệu Hàng loạt (Batch)</h4>
+                    <div class="d-flex gap-2">
+                        <a href="/api/sample-batch-csv" class="btn btn-outline-info btn-sm smooth-btn">
+                            <i class="fa-solid fa-download"></i> Tải CSV mẫu (20 KH)
+                        </a>
+                        <button type="button" id="exportBatchCsvBtn" class="btn btn-outline-success btn-sm smooth-btn d-none" onclick="exportBatchResultCsv()">
+                            <i class="fa-solid fa-file-export"></i> Xuất Kết Quả (.CSV)
+                        </button>
                     </div>
-                    <button type="submit" class="btn btn-primary fw-bold px-4 shadow-sm"><i class="fa-solid fa-microchip"></i> Khởi động Batch Processing</button>
+                </div>
+
+                <form id="batchAjaxForm" action="/predict-batch" method="POST" enctype="multipart/form-data" class="upload-dropzone p-4 rounded text-center">
+                    <i class="fa-solid fa-cloud-arrow-up fs-1 text-success mb-3"></i>
+                    <div class="mb-4 col-md-6 mx-auto">
+                        <input type="file" id="batchCsvFile" name="file" class="form-control bg-dark text-light border-secondary" accept=".csv" required>
+                        <div class="form-text text-muted mt-2">Định dạng hỗ trợ: <strong>.CSV</strong> (Bắt buộc chứa 3 cột: <code>Recency</code>, <code>Frequency</code>, <code>Monetary</code>).</div>
+                    </div>
+                    <button type="submit" id="batchSubmitBtn" class="btn btn-primary fw-bold px-4 py-2 shadow-sm smooth-btn">
+                        <i class="fa-solid fa-microchip"></i> Khởi động Batch Processing
+                    </button>
                 </form>
+
+                <div id="batchAjaxResult" class="mt-4"></div>
 
                 {% if batch_success %}
                     <div class="alert alert-success mt-4 animate-fade-in shadow-sm">
@@ -192,14 +212,33 @@
             </div>
         </div>
 
-        <!-- ============================================== -->
         <!-- TRANG 3: CRM (TRUY VẤN CÁ NHÂN) -->
-        <!-- ============================================== -->
         <div id="crm-page" class="page-section">
             <div class="card p-4 mb-4">
-                <h4 class="text-success mb-4 fw-bold"><i class="fa-solid fa-id-card-clip"></i> Phân tích Chuyên sâu Hành vi Cá nhân</h4>
-                <div class="row">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+                    <h4 class="text-success m-0 fw-bold"><i class="fa-solid fa-id-card-clip"></i> Phân tích Chuyên sâu Hành vi Cá nhân</h4>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Hồ sơ mẫu">
+                        <button type="button" class="btn btn-outline-primary smooth-btn" onclick="applyRfmPreset(45, 4, 480)">Mẫu Thường</button>
+                        <button type="button" class="btn btn-outline-danger smooth-btn" onclick="applyRfmPreset(290, 1, 140)">Mẫu Ngủ Đông</button>
+                        <button type="button" class="btn btn-outline-success smooth-btn" onclick="applyRfmPreset(3, 28, 6500)">Mẫu VIP</button>
+                    </div>
+                </div>
+
+                <div class="row g-4">
                     <div class="col-md-5">
+                        <div class="lookup-box p-3 mb-3 rounded">
+                            <label class="form-label text-info small fw-bold mb-2">
+                                <i class="fa-solid fa-magnifying-glass"></i> Tra cứu nhanh theo Customer ID (Online Retail II)
+                            </label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="lookupCustomerId" class="form-control bg-dark text-light border-secondary" placeholder="VD: 17850, 13047, 14688...">
+                                <button type="button" class="btn btn-outline-info smooth-btn" onclick="lookupCustomerRFM()">
+                                    <i class="fa-solid fa-bolt"></i> Nạp RFM
+                                </button>
+                            </div>
+                            <div id="lookupFeedback" class="form-text text-muted small mt-1">Tự động trích xuất R, F, M thực tế và kích hoạt dự báo.</div>
+                        </div>
+
                         <form id="crmForm">
                             <div class="mb-3">
                                 <label class="form-label text-light fw-semibold">Khoảng cách giao dịch (Recency) <i class="fa-regular fa-circle-question text-muted" data-bs-toggle="tooltip" title="Số ngày kể từ lần mua hàng cuối cùng."></i></label>
@@ -222,122 +261,225 @@
                                     <input type="number" step="any" id="monetary" class="form-control bg-dark text-light border-secondary border-start-0" value="1250.0" required>
                                 </div>
                             </div>
-                            <button type="submit" class="btn btn-success w-100 fw-bold py-2 shadow" id="submitBtn">
+                            <button type="submit" class="btn btn-success w-100 fw-bold py-2 shadow smooth-btn" id="submitBtn">
                                 <i class="fa-solid fa-rocket"></i> Kết xuất Chiến lược AI
                             </button>
                         </form>
                     </div>
                     <div class="col-md-7">
                         <div class="p-4 bg-dark rounded h-100 border border-secondary shadow-inner" id="resultContainer">
-                            <h5 class="text-warning fw-bold mb-3"><i class="fa-solid fa-bullseye"></i> Lệnh Chỉ đạo từ AI</h5>
-                            <p class="text-muted mt-3" id="resultPlaceholder"><i class="fa-solid fa-arrow-left"></i> Nhập thông số RFM bên trái và nhấn nút gửi để hệ thống phân tích tức thời.</p>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="text-warning fw-bold m-0"><i class="fa-solid fa-bullseye"></i> Lệnh Chỉ đạo từ AI</h5>
+                                <span id="inferenceLatencyBadge" class="badge bg-secondary d-none"></span>
+                            </div>
+                            <p class="text-muted mt-3" id="resultPlaceholder"><i class="fa-solid fa-arrow-left"></i> Nhập thông số RFM bên trái (hoặc nạp Customer ID) để hệ thống phân tích tức thời.</p>
                             <div id="resultContent"></div>
-                            <div id="radarChart" style="width:100%; height:260px;" class="mt-3"></div>
+                            <div id="radarChart" style="width:100%; height:260px;" class="mt-2"></div>
                         </div>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- ============================================== -->
-<!-- TRANG 4: GLOBAL 3D COMMAND (ĐỊA CẦU KHÔNG GIAN) -->
-<!-- ============================================== -->
-<div id="globe-page" class="page-section">
-    <!-- HÀNG THỐNG KÊ TOÀN CẦU -->
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card metric-card p-3 h-100">
-                <h6>Độ Phủ Thị Trường</h6>
-                <h4 class="text-info m-0"><i class="fa-solid fa-globe"></i> 43 Quốc Gia</h4>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card metric-card p-3 h-100">
-                <h6>Thị Trường Trọng Điểm</h6>
-                <h4 class="text-success m-0"><i class="fa-solid fa-crown"></i> United Kingdom</h4>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card metric-card p-3 h-100">
-                <h6>Dòng Tiền Xuyên Biên Giới</h6>
-                <h4 class="text-warning m-0"><i class="fa-solid fa-money-bill-transfer"></i> $8.95M USD</h4>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card metric-card p-3 h-100">
-                <h6>Tỷ Lệ Đơn Quốc Tế</h6>
-                <h4 class="text-danger m-0"><i class="fa-solid fa-plane-departure"></i> 18.4% Tổng Lượng</h4>
-            </div>
-        </div>
-    </div>
-
-    <!-- KHỐI ĐỊA CẦU 3D & CHI TIẾT THỊ TRƯỜNG -->
-    <div class="row">
-        <div class="col-md-8">
-            <div class="card p-4 h-100">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="text-success fw-bold m-0"><i class="fa-solid fa-satellite"></i> Giám Sát Dòng Tiền Không Gian 3D</h5>
-                    <span class="badge bg-secondary"><i class="fa-solid fa-arrows-spin"></i> Giữ chuột để xoay / Lăn chuột để zoom</span>
+        <!-- TRANG 4: GLOBAL 3D COMMAND -->
+        <div id="globe-page" class="page-section">
+            <div class="row mb-4 g-3">
+                <div class="col-md-3">
+                    <div class="card metric-card p-3 h-100">
+                        <h6>Độ Phủ Thị Trường</h6>
+                        <h4 class="text-info m-0"><i class="fa-solid fa-globe"></i> <span id="kpiTotalCountries">43 Quốc Gia</span></h4>
+                    </div>
                 </div>
-                <div id="globe3DChart" style="width: 100%; height: 500px; position: relative;"></div>
+                <div class="col-md-3">
+                    <div class="card metric-card p-3 h-100">
+                        <h6>Thị Trường Trọng Điểm</h6>
+                        <h4 class="text-success m-0"><i class="fa-solid fa-crown"></i> <span id="kpiTopCountry">United Kingdom</span></h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card metric-card p-3 h-100">
+                        <h6>Dòng Tiền Xuyên Biên Giới</h6>
+                        <h4 class="text-warning m-0"><i class="fa-solid fa-money-bill-transfer"></i> <span id="kpiTotalRevenue">$8.95M USD</span></h4>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card metric-card p-3 h-100">
+                        <h6>Tỷ Lệ Đơn Quốc Tế</h6>
+                        <h4 class="text-danger m-0"><i class="fa-solid fa-plane-departure"></i> <span id="kpiIntlRatio">18.4% Tổng Lượng</span></h4>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <div class="card p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="text-success fw-bold m-0"><i class="fa-solid fa-satellite"></i> Giám Sát Dòng Tiền Không Gian 3D</h5>
+                            <span class="badge bg-secondary"><i class="fa-solid fa-arrows-spin"></i> Giữ chuột xoay / Click chấm xem HUD / Lăn zoom</span>
+                        </div>
+                        <div id="globe3DChart" style="width: 100%; height: 500px; position: relative;"></div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card p-4 h-100">
+                        <h5 class="text-warning fw-bold mb-3"><i class="fa-solid fa-ranking-star"></i> Top Thị Trường Xuất Khẩu</h5>
+                        <p class="text-muted small">Phân bổ doanh thu thương mại điện tử thực tế từ tập dữ liệu Online Retail II:</p>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-hover small align-middle">
+                                <thead>
+                                    <tr class="text-muted border-secondary">
+                                        <th>Quốc Gia</th>
+                                        <th>Doanh Thu</th>
+                                        <th>Tỷ Trọng</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="topMarketsTableBody">
+                                    <tr>
+                                        <td>🇬🇧 United Kingdom</td>
+                                        <td class="text-success fw-bold">$7.42M</td>
+                                        <td>82.9%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>🇩🇪 Germany</td>
+                                        <td class="text-info fw-bold">$228K</td>
+                                        <td>2.5%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>🇫🇷 France</td>
+                                        <td class="text-info fw-bold">$209K</td>
+                                        <td>2.3%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>🇮🇪 EIRE (Ireland)</td>
+                                        <td class="text-light fw-bold">$180K</td>
+                                        <td>2.0%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>🇳🇱 Netherlands</td>
+                                        <td class="text-light fw-bold">$168K</td>
+                                        <td>1.9%</td>
+                                    </tr>
+                                    <tr>
+                                        <td>🇦🇺 Australia</td>
+                                        <td class="text-light fw-bold">$138K</td>
+                                        <td>1.5%</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="alert alert-dark border-secondary mt-auto mb-0 small">
+                            <i class="fa-solid fa-circle-info text-info"></i> <strong>Đặc trưng mạng lưới:</strong> Phần lớn doanh thu tập trung tại nội địa Anh, các điểm nút còn lại là nhà bán lẻ sỉ tại Tây Âu và Châu Đại Dương.
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card p-4 h-100">
-                <h5 class="text-warning fw-bold mb-3"><i class="fa-solid fa-ranking-star"></i> Top Thị Trường Xuất Khẩu</h5>
-                <p class="text-muted small">Phân bổ doanh thu thương mại điện tử thực tế từ tập dữ liệu Online Retail II:</p>
+
+        <!-- TRANG 5: CÀI ĐẶT AI & CHẨN ĐOÁN MÔ HÌNH -->
+        <div id="settings-page" class="page-section">
+            <div class="row g-4 mb-4">
+                <div class="col-md-6">
+                    <div class="card p-4 h-100">
+                        <h5 class="text-success fw-bold mb-3"><i class="fa-solid fa-sliders"></i> Kiến trúc & Siêu tham số (XGBoost Core)</h5>
+                        <p class="text-muted small">Siêu dữ liệu trích xuất trực tiếp từ tệp trọng số <code>models/best_ecommerce_model.joblib</code>:</p>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-hover table-bordered small mb-3 align-middle">
+                                <tbody>
+                                    <tr>
+                                        <td class="text-muted">Thuật toán lõi</td>
+                                        <td id="diagAlgorithm" class="fw-bold text-info">XGBClassifier</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Số vòng tăng cường (n_estimators)</td>
+                                        <td id="diagEstimators" class="fw-bold">100</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Độ sâu tối đa cây (max_depth)</td>
+                                        <td id="diagMaxDepth" class="fw-bold">6</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Tốc độ học (learning_rate)</td>
+                                        <td id="diagLearningRate" class="fw-bold">0.3</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Hàm mục tiêu (objective)</td>
+                                        <td id="diagObjective" class="fw-bold text-warning">multi:softprob</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Thứ tự đặc trưng đầu vào</td>
+                                        <td id="diagFeatures" class="fw-bold text-light">Recency, Frequency, Monetary</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="text-muted">Tệp khách hàng đã lập chỉ mục</td>
+                                        <td id="diagCustomersCount" class="fw-bold text-success">Đang đồng bộ...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-3 mt-auto pt-2">
+                            <button type="button" class="btn btn-outline-warning btn-sm smooth-btn" onclick="clearSystemCache()">
+                                <i class="fa-solid fa-rotate"></i> Làm mới Cache Dữ liệu
+                            </button>
+                            <span id="cacheStatusMsg" class="small text-success fw-semibold"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card p-4 h-100">
+                        <h5 class="text-warning fw-bold mb-3"><i class="fa-solid fa-chess-knight"></i> Ma trận Chiến lược CRM (Action Playbook)</h5>
+                        <p class="text-muted small">Quy tắc ánh xạ tự động từ nhãn cụm K-Means & XGBoost sang hành động kinh doanh:</p>
+                        
+                        <div class="playbook-item p-3 mb-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="badge bg-primary">Cụm 0 — Khách Hàng Thường</span>
+                                <span id="statCluster0" class="text-muted small">Duy trì & Upsell</span>
+                            </div>
+                            <p id="playbook0" class="small text-light mb-0">Phân bổ vào danh sách Email Marketing hàng tháng. Gợi ý combo sản phẩm liên quan để tăng giá trị trung bình đơn hàng (AOV).</p>
+                        </div>
+
+                        <div class="playbook-item p-3 mb-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="badge bg-danger">Cụm 1 — Khách Ngủ Đông</span>
+                                <span id="statCluster1" class="text-muted small">Cảnh báo rời bỏ (Churn)</span>
+                            </div>
+                            <p id="playbook1" class="small text-light mb-0">Kích hoạt lại cấp tốc! Gửi SMS/Email cá nhân hóa kèm Voucher Flash Sale giảm 25%–30% có thời hạn 48 giờ.</p>
+                        </div>
+
+                        <div class="playbook-item p-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="badge bg-success">Cụm 2 — Khách VIP (Cá Mập)</span>
+                                <span id="statCluster2" class="text-muted small">Giữ chân đặc quyền</span>
+                            </div>
+                            <p id="playbook2" class="small text-light mb-0">Phân quyền chăm sóc 1-1 cho Account Manager. Miễn phí vận chuyển toàn quốc và mời trải nghiệm sớm bộ sưu tập đặc quyền.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card p-4 mb-4">
+                <h5 class="text-info fw-bold mb-3"><i class="fa-solid fa-table"></i> Hồ sơ Trung bình từng Phân khúc (RFM Centroid Profile)</h5>
                 <div class="table-responsive">
-                    <table class="table table-dark table-hover small">
+                    <table class="table table-dark table-hover small align-middle mb-0">
                         <thead>
                             <tr class="text-muted border-secondary">
-                                <th>Quốc Gia</th>
-                                <th>Doanh Thu</th>
-                                <th>Tỷ Trọng</th>
+                                <th>Mã Cụm</th>
+                                <th>Tên Phân Khúc</th>
+                                <th>Số Khách Hàng</th>
+                                <th>Tổng Doanh Thu Đóng Góp</th>
+                                <th>Recency TB (Ngày)</th>
+                                <th>Frequency TB (Đơn)</th>
+                                <th>Monetary TB (USD)</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <tr>
-                                <td>🇬🇧 United Kingdom</td>
-                                <td class="text-success fw-bold">$7.42M</td>
-                                <td>82.9%</td>
-                            </tr>
-                            <tr>
-                                <td>🇩🇪 Germany</td>
-                                <td class="text-info fw-bold">$228K</td>
-                                <td>2.5%</td>
-                            </tr>
-                            <tr>
-                                <td>🇫🇷 France</td>
-                                <td class="text-info fw-bold">$209K</td>
-                                <td>2.3%</td>
-                            </tr>
-                            <tr>
-                                <td>🇮🇪 EIRE (Ireland)</td>
-                                <td class="text-light fw-bold">$180K</td>
-                                <td>2.0%</td>
-                            </tr>
-                            <tr>
-                                <td>🇳🇱 Netherlands</td>
-                                <td class="text-light fw-bold">$168K</td>
-                                <td>1.9%</td>
-                            </tr>
-                            <tr>
-                                <td>🇦🇺 Australia</td>
-                                <td class="text-light fw-bold">$138K</td>
-                                <td>1.5%</td>
-                            </tr>
+                        <tbody id="clusterProfileTableBody">
+                            <tr><td colspan="7" class="text-muted text-center">Đang tổng hợp chỉ số RFM toàn cục...</td></tr>
                         </tbody>
                     </table>
                 </div>
-                <div class="alert alert-dark border-secondary mt-auto mb-0 small">
-                    <i class="fa-solid fa-circle-info text-info"></i> <strong>Đặc trưng mạng lưới:</strong> 83% doanh thu tập trung tại nội địa Anh, các điểm nút còn lại là các nhà bán lẻ sỉ tại Tây Âu và Châu Đại Dương.
-                </div>
             </div>
         </div>
-    </div>
-</div>
 
-        <!-- FOOTER (HIỂN THỊ CHUNG CHO CẢ 3 TRANG) -->
         <footer class="enterprise-footer">
             <div class="container-fluid px-0">
                 <div class="row px-4">
@@ -367,15 +509,14 @@
                         <h6>Tài liệu Dự án</h6>
                         <ul class="small">
                             <li><a href="#"><i class="fa-solid fa-file-pdf"></i> Báo cáo Đồ án</a></li>
-                            <li><a href="#"><i class="fa-brands fa-github"></i> Mã nguồn GitHub</a></li>
-                            <li><a href="#"><i class="fa-solid fa-code"></i> RESTful API Docs</a></li>
+                            <li><a href="https://github.com/xXHvngXx/AI-Customer-Strategy-ECommerce" target="_blank"><i class="fa-brands fa-github"></i> Mã nguồn GitHub</a></li>
+                            <li><a href="/docs" target="_blank"><i class="fa-solid fa-code"></i> RESTful API Docs</a></li>
                         </ul>
                     </div>
                 </div>
 
-                <!-- FOOTER BOTTOM -->
                 <div class="footer-bottom px-4">
-                    <span>© 2026 Working In Process.</span>
+                    <span>© 2026 AI Customer Strategy — HUIT Machine Learning Project.</span>
                     <span class="text-success fw-bold bg-success bg-opacity-10 px-3 py-1 rounded-pill"><i class="fa-solid fa-circle text-success" style="font-size: 8px; vertical-align: middle;"></i> Server Status: All Systems Operational</span>
                 </div>
             </div>
@@ -383,9 +524,8 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    
     <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
-    <script src="/static/js/main.js?v=3.0"></script>
+    <script src="/static/js/main.js?v=3.5"></script>
 </body>
 </html>

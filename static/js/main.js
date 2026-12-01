@@ -1,27 +1,25 @@
-// ==============================================================
-// 1. TÍNH NĂNG CHUYỂN TRANG MƯỢT MÀ SPA (Single Page Application)
-// ==============================================================
+let latestBatchCsvData = null;
+
 function switchPage(event, pageId) {
     event.preventDefault(); 
     
-    // Ẩn tất cả các khối nội dung
     document.querySelectorAll('.page-section').forEach(page => {
         page.classList.remove('active-page');
     });
     
-    // Gỡ bỏ class active của toàn bộ các thẻ 'a' trong menu
     document.querySelectorAll('.sidebar .nav-link').forEach(link => {
         link.classList.remove('active');
     });
     
-    // Hiển thị khối nội dung được chọn
-    document.getElementById(pageId).classList.add('active-page');
-    // Thêm class active vào thẻ 'a' vừa bấm
+    const targetPage = document.getElementById(pageId);
+    if (targetPage) targetPage.classList.add('active-page');
     event.currentTarget.classList.add('active');
     
-    // Re-render Plotly chart (vì khi display:none Plotly có thể bị hụt kích thước)
-    if(pageId === 'dashboard-page') {
-        Plotly.Plots.resize(document.getElementById('featureImportanceChart'));
+    if (pageId === 'dashboard-page') {
+        const impEl = document.getElementById('featureImportanceChart');
+        const segEl = document.getElementById('segmentDistributionChart');
+        if (impEl) Plotly.Plots.resize(impEl);
+        if (segEl) Plotly.Plots.resize(segEl);
     }
 
     if (pageId === 'globe-page') {
@@ -29,40 +27,100 @@ function switchPage(event, pageId) {
     } else {
         stopGlobeRotation();
     }
+
+    if (pageId === 'settings-page') {
+        loadModelDiagnostics();
+    }
 }
 
-// ==============================================================
-// 2. KÍCH HOẠT CÁC THÀNH PHẦN GIAO DIỆN KHI TRANG TẢI XONG
-// ==============================================================
 document.addEventListener('DOMContentLoaded', () => {
-    // Kích hoạt Bootstrap Tooltips
     const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
     [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
 
-    // Vẽ Biểu đồ Feature Importance ban đầu
+    renderFeatureImportanceChart({ Recency: 0.96, Frequency: 0.02, Monetary: 0.02 });
+    fetchLiveNews();
+    fetchExpertQuotes();
+    loadModelDiagnostics();
+});
+
+function renderFeatureImportanceChart(importancesObj) {
+    const chartEl = document.getElementById('featureImportanceChart');
+    if (!chartEl) return;
+
+    const labels = Object.keys(importancesObj);
+    const rawValues = Object.values(importancesObj).map(Number);
+    const sum = rawValues.reduce((a, b) => a + b, 0) || 1;
+    const pctValues = rawValues.map(v => Number(((v / sum) * 100).toFixed(1)));
+
     const impData = [{
-        x: ['Recency', 'Frequency', 'Monetary'],
-        y: [0.96, 0.02, 0.02],
+        x: labels,
+        y: pctValues,
+        text: pctValues.map(v => `${v}%`),
+        textposition: 'auto',
         type: 'bar',
         marker: { color: ['#1f77b4', '#2ca02c', '#ff7f0e'] }
     }];
     const impLayout = {
-        paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
         font: { color: '#f0f6fc' },
-        margin: { t: 20, b: 30, l: 40, r: 20 },
+        yaxis: { range: [0, 108], ticksuffix: '%' },
+        margin: { t: 20, b: 30, l: 48, r: 20 },
         height: 300
     };
-    Plotly.newPlot('featureImportanceChart', impData, impLayout, {responsive: true});
+    Plotly.newPlot(chartEl, impData, impLayout, { responsive: true });
+}
 
-    // Gọi hàm lấy tin tức thời sự
-    fetchLiveNews();
+function renderSegmentDistributionChart(segmentStats, errorMsg = null) {
+    const chartEl = document.getElementById('segmentDistributionChart');
+    if (!chartEl) return;
 
-    fetchExpertQuotes();
-});
+    if (!Array.isArray(segmentStats) || segmentStats.length === 0) {
+        const msg = errorMsg || 'Chưa có dữ liệu phân khúc từ tệp Parquet.';
+        chartEl.innerHTML = `<div class="d-flex align-items-center justify-content-center h-100 text-warning small text-center px-3">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i> ${escapeHtml(msg)}
+        </div>`;
+        return;
+    }
 
-// ==============================================================
-// 3. XỬ LÝ ĐÓNG MỞ SIDEBAR MENU
-// ==============================================================
+    const totalCount = segmentStats.reduce((sum, s) => sum + (Number(s.count) || 0), 0);
+    if (totalCount === 0) {
+        chartEl.innerHTML = `<div class="d-flex align-items-center justify-content-center h-100 text-warning small text-center px-3">
+            <i class="fa-solid fa-triangle-exclamation me-2"></i> Không có bản ghi khách hàng hợp lệ để vẽ biểu đồ.
+        </div>`;
+        return;
+    }
+
+    const colorMap = {
+        0: '#1f77b4',
+        1: '#d62728',
+        2: '#2ca02c'
+    };
+
+    chartEl.innerHTML = '';
+    const pieData = [{
+        labels: segmentStats.map(s => `${s.name} (${Number(s.count).toLocaleString()})`),
+        values: segmentStats.map(s => Number(s.count) || 0),
+        type: 'pie',
+        hole: 0.48,
+        textinfo: 'percent',
+        hovertemplate: '<b>%{label}</b><br>Tỷ trọng: %{percent}<extra></extra>',
+        marker: {
+            colors: segmentStats.map(s => colorMap[s.code] || '#8b949e')
+        }
+    }];
+    const pieLayout = {
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
+        font: { color: '#f0f6fc', size: 11.5 },
+        margin: { t: 10, b: 55, l: 10, r: 10 },
+        height: 300,
+        showlegend: true,
+        legend: { orientation: 'h', y: -0.22, x: 0.5, xanchor: 'center' }
+    };
+    Plotly.newPlot(chartEl, pieData, pieLayout, { responsive: true });
+}
+
 const sidebar = document.getElementById('sidebar');
 const mainContent = document.getElementById('mainContent');
 const toggleInside = document.getElementById('toggleSidebarInside');
@@ -72,17 +130,50 @@ function toggleMenu() {
     sidebar.classList.toggle('collapsed'); 
     mainContent.classList.toggle('expanded'); 
 }
-if(toggleInside) toggleInside.addEventListener('click', toggleMenu); 
-if(toggleOutside) toggleOutside.addEventListener('click', toggleMenu);
+if (toggleInside) toggleInside.addEventListener('click', toggleMenu); 
+if (toggleOutside) toggleOutside.addEventListener('click', toggleMenu);
 
-// ==============================================================
-// 4. XỬ LÝ AJAX FORM CRM (DỰ BÁO KHÔNG REFRESH TRANG)
-// ==============================================================
+function applyRfmPreset(r, f, m) {
+    document.getElementById('recency').value = r;
+    document.getElementById('frequency').value = f;
+    document.getElementById('monetary').value = m;
+    document.getElementById('lookupFeedback').innerHTML = `<span class="text-info">Đã nạp bộ thông số mô phỏng (R=${r}, F=${f}, M=$${m}).</span>`;
+    document.getElementById('submitBtn')?.click();
+}
+
+async function lookupCustomerRFM() {
+    const idInput = document.getElementById('lookupCustomerId');
+    const feedback = document.getElementById('lookupFeedback');
+    const cid = idInput?.value?.trim();
+    if (!cid) {
+        feedback.innerHTML = '<span class="text-warning">Vui lòng nhập mã Customer ID.</span>';
+        return;
+    }
+
+    feedback.innerHTML = '<span class="text-info"><i class="fa-solid fa-spinner fa-spin"></i> Đang trích xuất dữ liệu từ Parquet...</span>';
+    try {
+        const res = await fetch(`/api/customer/${cid}`);
+        const data = await res.json();
+        if (!res.ok) {
+            feedback.innerHTML = `<span class="text-danger">${escapeHtml(data.message || 'Không tìm thấy khách hàng.')}</span>`;
+            return;
+        }
+        document.getElementById('recency').value = data.recency;
+        document.getElementById('frequency').value = data.frequency;
+        document.getElementById('monetary').value = data.monetary;
+        feedback.innerHTML = `<span class="text-success"><i class="fa-solid fa-check"></i> KH #${data.customer_id} (${escapeHtml(data.country)} • Đơn gần nhất: ${escapeHtml(data.last_order)})</span>`;
+        document.getElementById('submitBtn')?.click();
+    } catch (err) {
+        feedback.innerHTML = '<span class="text-danger">Lỗi kết nối API tra cứu.</span>';
+    }
+}
+
 const crmForm = document.getElementById('crmForm');
-if(crmForm) {
+if (crmForm) {
     const submitBtn = document.getElementById('submitBtn');
     const resultPlaceholder = document.getElementById('resultPlaceholder');
     const resultContent = document.getElementById('resultContent');
+    const latencyBadge = document.getElementById('inferenceLatencyBadge');
 
     crmForm.addEventListener('submit', async function(e) {
         e.preventDefault();
@@ -102,38 +193,69 @@ if(crmForm) {
         const mVal = parseFloat(document.getElementById('monetary').value);
 
         const formData = new URLSearchParams();
-        formData.append('recency', rVal); formData.append('frequency', fVal); formData.append('monetary', mVal);
+        formData.append('recency', rVal);
+        formData.append('frequency', fVal);
+        formData.append('monetary', mVal);
 
         try {
             const response = await fetch('/predict-single-json', {
-                method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: formData
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: formData
             });
             const data = await response.json();
 
             if (response.ok) {
-                let alertClass = data.code === 2 ? 'alert-success border-success' : (data.code === 1 ? 'alert-danger border-danger' : 'alert-info border-info');
-                let iconClass = data.code === 2 ? 'fa-crown' : (data.code === 1 ? 'fa-triangle-exclamation' : 'fa-user-check');
-                
+                if (latencyBadge && data.latency_ms !== undefined) {
+                    latencyBadge.textContent = `Suy diễn: ${data.latency_ms}ms`;
+                    latencyBadge.classList.remove('d-none');
+                }
+
+                const alertClass = data.code === 2
+                    ? 'alert-success border-success'
+                    : (data.code === 1 ? 'alert-danger border-danger' : 'alert-info border-info');
+                const iconClass = data.code === 2
+                    ? 'fa-crown'
+                    : (data.code === 1 ? 'fa-triangle-exclamation' : 'fa-user-check');
+                const confidenceHtml = data.confidence !== undefined
+                    ? `<span class="badge bg-dark text-light border border-secondary ms-2">Độ tin cậy: ${data.confidence}%</span>`
+                    : '';
+
                 resultContent.innerHTML = `
                     <div class="alert ${alertClass} animate-fade-in shadow-sm border-start border-4 mt-2">
-                        <h4 class="alert-heading fw-bold mb-2"><i class="fa-solid ${iconClass}"></i> ${data.segment}</h4>
-                        <p class="mb-0 text-dark"><strong><i class="fa-solid fa-chess-knight"></i> Chiến thuật đề xuất:</strong> ${data.strategy}</p>
+                        <h4 class="alert-heading fw-bold mb-2 d-flex flex-wrap align-items-center">
+                            <span><i class="fa-solid ${iconClass}"></i> ${escapeHtml(data.segment)}</span>
+                            ${confidenceHtml}
+                        </h4>
+                        <p class="mb-0 text-dark"><strong><i class="fa-solid fa-chess-knight"></i> Chiến thuật đề xuất:</strong> ${escapeHtml(data.strategy)}</p>
                     </div>
                 `;
 
+                const normalizedR = Array.isArray(data.radar_scores) ? data.radar_scores : [50, 50, 50];
                 const radarData = [{
-                    type: 'scatterpolar', r: [rVal, fVal, mVal], theta: ['Recency', 'Frequency', 'Monetary'],
-                    fill: 'toself', name: 'Hồ sơ', marker: { color: data.code === 2 ? '#2ca02c' : (data.code === 1 ? '#d62728' : '#1f77b4') }
+                    type: 'scatterpolar',
+                    r: normalizedR,
+                    theta: ['Độ mới (R)', 'Tần suất (F)', 'Chi tiêu (M)'],
+                    fill: 'toself',
+                    name: 'Điểm chuẩn hóa (0-100)',
+                    marker: { color: data.code === 2 ? '#2ca02c' : (data.code === 1 ? '#d62728' : '#1f77b4') }
                 }];
                 const radarLayout = {
-                    polar: { radialaxis: { visible: true, range: [0, Math.max(rVal, fVal, mVal) * 1.2], color: '#6c757d' }, angularaxis: { color: '#f0f6fc' }, bgcolor: 'transparent' },
-                    paper_bgcolor: 'transparent', plot_bgcolor: 'transparent', font: { color: '#f0f6fc' },
-                    margin: { t: 20, b: 20, l: 30, r: 30 }, height: 260, showlegend: false
+                    polar: {
+                        radialaxis: { visible: true, range: [0, 100], color: '#6c757d' },
+                        angularaxis: { color: '#f0f6fc' },
+                        bgcolor: 'transparent'
+                    },
+                    paper_bgcolor: 'transparent',
+                    plot_bgcolor: 'transparent',
+                    font: { color: '#f0f6fc' },
+                    margin: { t: 25, b: 25, l: 40, r: 40 },
+                    height: 255,
+                    showlegend: false
                 };
-                Plotly.newPlot('radarChart', radarData, radarLayout, {responsive: true});
-
+                Plotly.newPlot('radarChart', radarData, radarLayout, { responsive: true });
             } else {
-                resultContent.innerHTML = `<div class="alert alert-danger animate-fade-in">Lỗi: ${data.error}</div>`;
+                resultContent.innerHTML = `<div class="alert alert-danger animate-fade-in">Lỗi: ${escapeHtml(data.error || 'Không thể dự đoán')}</div>`;
             }
         } catch (error) {
             resultContent.innerHTML = `<div class="alert alert-danger animate-fade-in"><i class="fa-solid fa-plug-circle-xmark"></i> Mất kết nối máy chủ AI!</div>`;
@@ -144,65 +266,95 @@ if(crmForm) {
     });
 }
 
-// ==============================================================
-// 5. CÀO TIN TỨC THỜI SỰ KINH TẾ (CÓ HỆ THỐNG DỰ PHÒNG FALLBACK)
-// ==============================================================
-async function fetchLiveNews() {
-    const tickerContent = document.getElementById('newsTickerContent');
-    if(!tickerContent) return;
-    
-    // TIN TỨC DỰ PHÒNG (Sẽ hiện ra nếu API bị chặn hoặc mất mạng)
-    const fallbackNews = [
-        { title: "Thị trường Thương mại Điện tử toàn cầu dự kiến đạt 8.1 nghìn tỷ USD vào năm 2026.", type: "HOT", color: "bg-danger" },
-        { title: "Ứng dụng AI (XGBoost) trong phân tích khách hàng giúp tăng 35% doanh thu.", type: "CÔNG NGHỆ", color: "bg-primary" },
-        { title: "Ngân hàng Trung ương (FED) giữ nguyên lãi suất, chứng khoán phản ứng tích cực.", type: "KINH TẾ", color: "bg-warning text-dark" },
-        { title: "Vốn đầu tư toàn cầu đổ mạnh vào các Startup cung cấp giải pháp MLOps.", type: "TÀI CHÍNH", color: "bg-success" }
-    ];
+const batchAjaxForm = document.getElementById('batchAjaxForm');
+if (batchAjaxForm) {
+    batchAjaxForm.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const fileInput = document.getElementById('batchCsvFile');
+        const submitBtn = document.getElementById('batchSubmitBtn');
+        const resultDiv = document.getElementById('batchAjaxResult');
+        const exportBtn = document.getElementById('exportBatchCsvBtn');
 
-    // Hàm render HTML cho thanh tin tức
-    const renderHTML = (articles, isFallback = false) => {
-        let htmlContent = '';
-        articles.forEach((item, index) => {
-            const badges = ['bg-danger', 'bg-primary', 'bg-warning text-dark', 'bg-success', 'bg-info text-dark'];
-            const badgeClass = isFallback ? item.color : badges[index % badges.length];
-            const typeText = isFallback ? item.type : "MỚI NHẤT";
-            
-            htmlContent += `
-                <span class="ticker-item" onclick="window.open('${item.link || '#'}', '_blank')">
-                    <span class="badge ${badgeClass}">${typeText}</span> 
-                    ${item.title}
-                </span>
+        if (!fileInput || !fileInput.files.length) return;
+
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang phân lớp hàng loạt...';
+        resultDiv.innerHTML = '';
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        try {
+            const res = await fetch('/predict-batch-json', { method: 'POST', body: formData });
+            const data = await res.json();
+
+            if (!res.ok || data.status !== 'ok') {
+                resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(data.message || 'Lỗi xử lý tệp CSV.')}</div>`;
+                if (exportBtn) exportBtn.classList.add('d-none');
+                return;
+            }
+
+            latestBatchCsvData = data.csv_content;
+            if (exportBtn) exportBtn.classList.remove('d-none');
+
+            const summaryBadges = Object.entries(data.summary || {})
+                .map(([k, v]) => `<span class="badge bg-dark border border-secondary me-2 px-3 py-2">${escapeHtml(k)}: <strong>${v}</strong></span>`)
+                .join('');
+
+            const headerHtml = data.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('');
+            const rowsHtml = data.preview_rows.map(row => {
+                const cells = data.columns.map(col => {
+                    const val = row[col];
+                    if (col === 'Phan_Khuc_AI') {
+                        const cls = String(val).includes('VIP') ? 'text-success fw-bold' : (String(val).includes('Ngủ') ? 'text-danger fw-bold' : 'text-info fw-bold');
+                        return `<td class="${cls}">${escapeHtml(val)}</td>`;
+                    }
+                    return `<td>${escapeHtml(val)}</td>`;
+                }).join('');
+                return `<tr>${cells}</tr>`;
+            }).join('');
+
+            resultDiv.innerHTML = `
+                <div class="alert alert-success animate-fade-in shadow-sm">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                        <h5 class="fw-bold m-0"><i class="fa-solid fa-check-circle"></i> Đã quét thành công ${data.total_records} bản ghi!</h5>
+                        <span class="badge bg-dark">Thời gian xử lý: ${data.latency_ms}ms</span>
+                    </div>
+                    <div class="mt-2">${summaryBadges}</div>
+                </div>
+                <div class="table-responsive mt-3 rounded border border-secondary shadow-sm">
+                    <table class="table table-dark table-striped table-hover small mb-0">
+                        <thead><tr>${headerHtml}</tr></thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
             `;
-        });
-        tickerContent.innerHTML = htmlContent;
-    };
-
-    // Gọi API RSS
-    const rssUrl = 'https://vneconomy.vn/rss/tai-chinh.rss'; 
-    const apiEndpoint = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
-
-    try {
-        const response = await fetch(apiEndpoint);
-        const data = await response.json();
-        
-        if (data.status === 'ok' && data.items.length > 0) {
-            renderHTML(data.items.slice(0, 8)); // Hiện tin thật
-        } else {
-            renderHTML(fallbackNews, true); // Lỗi data -> Hiện tin dự phòng
+        } catch (err) {
+            resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in">Mất kết nối máy chủ khi tải lên CSV.</div>`;
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-microchip"></i> Khởi động Batch Processing';
         }
-    } catch (error) {
-        console.log("Bị chặn API, chuyển sang chế độ Tin tức dự phòng (Fallback).");
-        renderHTML(fallbackNews, true); // Rớt mạng -> Hiện tin dự phòng
-    }
+    });
 }
-// ==============================================================
-// 5. CÀO TIN TỨC THỜI SỰ KINH TẾ QUỐC TẾ (REAL-TIME CNBC RSS)
-// ==============================================================
+
+function exportBatchResultCsv() {
+    if (!latestBatchCsvData) return;
+    const blob = new Blob([latestBatchCsvData], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'ket_qua_phan_khuc_xgboost.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+}
+
 async function fetchLiveNews() {
     const tickerContent = document.getElementById('newsTickerContent');
-    if(!tickerContent) return;
+    if (!tickerContent) return;
     
-    // TIN TỨC DỰ PHÒNG (Khi rớt mạng)
     const fallbackNews = [
         { title: "Global e-commerce market expected to reach $8.1 trillion by 2026.", type: "HOT", color: "bg-danger" },
         { title: "AI application (XGBoost) in customer segmentation increases revenue by 35%.", type: "TECHNOLOGY", color: "bg-primary" },
@@ -215,20 +367,18 @@ async function fetchLiveNews() {
         articles.forEach((item, index) => {
             const badges = ['bg-danger', 'bg-primary', 'bg-warning text-dark', 'bg-success', 'bg-info text-dark'];
             const badgeClass = isFallback ? item.color : badges[index % badges.length];
-            // Đổi chữ MỚI NHẤT thành LATEST cho đồng bộ tiếng Anh
             const typeText = isFallback ? item.type : "LATEST"; 
             
             htmlContent += `
                 <span class="ticker-item" onclick="window.open('${item.link || '#'}', '_blank')">
                     <span class="badge ${badgeClass}">${typeText}</span> 
-                    ${item.title}
+                    ${escapeHtml(item.title)}
                 </span>
             `;
         });
         tickerContent.innerHTML = htmlContent;
     };
 
-    // Đổi sang RSS của hãng thông tấn Mỹ CNBC (Chuyên trang Tài chính, Kinh doanh toàn cầu)
     const rssUrl = 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147'; 
     const apiEndpoint = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
 
@@ -237,50 +387,40 @@ async function fetchLiveNews() {
         const data = await response.json();
         
         if (data.status === 'ok' && data.items.length > 0) {
-            console.log("✅ Đã lấy thành công tin tức thật từ CNBC!");
             renderHTML(data.items.slice(0, 8)); 
         } else {
-            console.warn("⚠️ API trả về lỗi, hệ thống tự động chuyển sang tin dự phòng.", data);
             renderHTML(fallbackNews, true);
         }
     } catch (error) {
-        console.error("❌ Mất kết nối hoặc bị chặn API, bật chế độ Fallback:", error);
         renderHTML(fallbackNews, true); 
     }
 }
 
-// ==============================================================
-// 6. QUẢ ĐỊA CẦU 3D (CANVAS + D3-GEO) + BẢNG THỊ TRƯỜNG TỪ API THẬT
-//    - Kéo chuột: xoay | Lăn chuột: zoom | Nhấp đúp: về cỡ ban đầu
-//    - Dữ liệu cập nhật vào quả cầu đang chạy, KHÔNG dựng lại -> không phập phồng
-// ==============================================================
-const GLOBE_SPEED = 10;          // độ / giây
-const GLOBE_FILL = 0.86;         // quả cầu chiếm 86% cạnh ngắn của khung
+const GLOBE_SPEED = 10;
+const GLOBE_FILL = 0.86;
 const GLOBE_MIN_ZOOM = 0.6;
 const GLOBE_MAX_ZOOM = 4;
-const GLOBE_LABEL_FADE_MS = 400;    // thời gian fade-in khi bản đồ vừa tải xong
-const GLOBE_LABEL_FONT_PX = 11;     // cỡ chữ gốc dùng để đo độ rộng tên (chữ thật co giãn nhẹ theo zoom)
-const GLOBE_LABEL_FIT = 0.22;       // nước có bề ngang >= 22% độ rộng tên mới được gắn nhãn (nước càng nhỏ càng cần zoom sâu)
+const GLOBE_LABEL_FADE_MS = 400;
+const GLOBE_LABEL_FONT_PX = 11;
+const GLOBE_LABEL_FIT = 0.22;
 
 const globeState = {
     inited: false, running: false, raf: null, last: null,
     container: null, canvas: null, ctx: null, tip: null, ro: null,
     proj: null, path: null, graticule: null,
     land: null, borders: null,
-    countries: [],               // dữ liệu thật từ /api/market-insights
+    countries: [],
     w: 0, h: 0, dpr: 1, base: 100,
     zoom: 1, zoomTarget: 1, lon: 10, lat: 20,
     labelAlpha: 0,
-    countryLabels: [],           // tên + tâm + diện tích của MỌI quốc gia trên bản đồ
+    countryLabels: [],
     dragging: false, dragX: 0, dragY: 0, resumeAt: 0,
     markers: [],
-
     selectedCountry: null,
     hudAlpha: 0,
     hudTargetAlpha: 0
 };
 
-// --- BẢNG ÁNH XẠ TÊN QUỐC GIA -> MÃ ISO ĐỂ LẤY CỜ EMOJI ---
 const COUNTRY_CODES = {
     'United Kingdom': 'GB', 'EIRE': 'IE', 'Germany': 'DE', 'France': 'FR', 'Netherlands': 'NL',
     'Australia': 'AU', 'Spain': 'ES', 'Switzerland': 'CH', 'Belgium': 'BE', 'Sweden': 'SE',
@@ -292,10 +432,9 @@ const COUNTRY_CODES = {
     'European Community': 'EU', 'Saudi Arabia': 'SA'
 };
 
-// Hàm chuyển mã Alpha-2 (vd: 'GB') thành Emoji cờ (🇬🇧)
 function getFlagEmoji(countryName) {
     const code = COUNTRY_CODES[countryName];
-    if (!code) return '🌐'; // Fallback nếu không có
+    if (!code) return '🌐';
     return code.toUpperCase().replace(/./g, char => String.fromCodePoint(char.charCodeAt(0) + 127397));
 }
 
@@ -316,9 +455,13 @@ function stopGlobeRotation() {
     }
 }
 
-// ---------- Tải dữ liệu thị trường thật + cập nhật KPI + đẩy dữ liệu vào quả cầu ----------
+function formatShortUsd(val) {
+    if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
+    if (val >= 1_000) return `$${Math.round(val / 1_000)}K`;
+    return `$${val.toFixed(0)}`;
+}
+
 function loadMarketInsightsAndGlobe() {
-    // Dựng khung quả cầu NGAY (không chờ API) để người dùng thấy nó xoay liền
     renderGlobe3D();
 
     clearTimeout(globeFetchTimer);
@@ -331,7 +474,6 @@ function loadMarketInsightsAndGlobe() {
             if (!resData || !Array.isArray(resData.globe_points)) return;
             globeRetry = 0;
 
-            // 1. CẬP NHẬT 4 THẺ KPI TRÊN GIAO DIỆN (Nếu có gắn ID)
             const k = resData.kpi || {};
             const elCountries = document.getElementById('kpiTotalCountries');
             const elTopCountry = document.getElementById('kpiTopCountry');
@@ -343,12 +485,24 @@ function loadMarketInsightsAndGlobe() {
             if (elTotalRev && k.total_revenue_str !== undefined) elTotalRev.innerText = k.total_revenue_str;
             if (elIntlRatio && k.intl_ratio_str !== undefined) elIntlRatio.innerText = k.intl_ratio_str;
 
-            // 2. ĐẨY DATA THẬT VÀO QUẢ ĐỊA CẦU
+            const tbody = document.getElementById('topMarketsTableBody');
+            if (tbody && Array.isArray(resData.top_table) && resData.top_table.length > 0) {
+                tbody.innerHTML = resData.top_table.map((row, idx) => {
+                    const colorClass = idx === 0 ? 'text-success' : (idx <= 2 ? 'text-info' : 'text-light');
+                    return `
+                        <tr>
+                            <td>${getFlagEmoji(row.country)} ${escapeHtml(row.country)}</td>
+                            <td class="${colorClass} fw-bold">${formatShortUsd(Number(row.revenue) || 0)}</td>
+                            <td>${row.percentage}%</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
             renderGlobeWithData(resData.globe_points);
         })
         .catch(err => {
             console.error('Lỗi khi tải dữ liệu thị trường:', err);
-            // Thử lại tối đa 3 lần (cách nhau 3s, 6s, 9s), và chỉ khi đang ở trang quả địa cầu
             const page = document.getElementById('globe-page');
             if (globeRetry < 3 && page && page.classList.contains('active-page')) {
                 globeRetry++;
@@ -358,7 +512,6 @@ function loadMarketInsightsAndGlobe() {
 }
 
 function renderGlobeWithData(countries) {
-    // Chuẩn hóa dữ liệu 1 lần ở đây, lúc vẽ không phải tính lại
     const clean = countries
         .filter(c => c && isFinite(c.lat) && isFinite(c.lon))
         .map(c => {
@@ -368,23 +521,23 @@ function renderGlobeWithData(countries) {
                 lat: Number(c.lat),
                 lon: Number(c.lon),
                 rev: Number(c.rev) || 0,
+                orders: Number(c.orders) || 0,
                 percentage: pct,
                 size: Math.max(6, Math.min(40, Number(c.size) || 10)),
                 color: pct > 50 ? '#2CA02C' : (pct > 2 ? '#1f77b4' : '#ff7f0e')
             };
         })
-        .sort((a, b) => b.size - a.size);   // chấm lớn vẽ trước, chấm nhỏ nằm trên -> luôn rê chuột vào được
+        .sort((a, b) => b.size - a.size);
 
     globeState.countries = clean;
     if (!globeState.inited) renderGlobe3D();
 }
 
-// ---------- Canvas: kích thước, vẽ, vòng lặp ----------
 function globeResize() {
     const s = globeState;
     const w = s.container.clientWidth;
     const h = s.container.clientHeight;
-    if (!w || !h) return false;                       // trang đang ẩn
+    if (!w || !h) return false;
     const dpr = window.devicePixelRatio || 1;
     if (w === s.w && h === s.h && dpr === s.dpr) return true;
 
@@ -394,7 +547,7 @@ function globeResize() {
     s.canvas.style.width = w + 'px';
     s.canvas.style.height = h + 'px';
     s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    s.base = Math.min(w, h) / 2 * GLOBE_FILL;         // bán kính gốc luôn vừa khung
+    s.base = Math.min(w, h) / 2 * GLOBE_FILL;
     s.proj.translate([w / 2, h / 2]);
     return true;
 }
@@ -406,7 +559,6 @@ function globeDraw() {
     proj.scale(r).rotate([-s.lon, -s.lat]);
     ctx.clearRect(0, 0, s.w, s.h);
 
-    // Đại dương (hình cầu)
     ctx.beginPath(); path({ type: 'Sphere' });
     const ocean = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
     ocean.addColorStop(0, '#0d1420');
@@ -414,13 +566,11 @@ function globeDraw() {
     ctx.fillStyle = ocean;
     ctx.fill();
 
-    // Lưới kinh vĩ tuyến mờ
     ctx.beginPath(); path(s.graticule);
     ctx.strokeStyle = 'rgba(59, 74, 94, 0.18)';
     ctx.lineWidth = 0.5;
     ctx.stroke();
 
-    // Đất liền + đường bờ biển
     if (s.land) {
         ctx.beginPath(); path(s.land);
         ctx.fillStyle = '#161d27';
@@ -430,7 +580,6 @@ function globeDraw() {
         ctx.stroke();
     }
 
-    // Biên giới quốc gia
     if (s.borders) {
         ctx.beginPath(); path(s.borders);
         ctx.strokeStyle = 'rgba(46, 160, 67, 0.75)';
@@ -438,7 +587,6 @@ function globeDraw() {
         ctx.stroke();
     }
 
-    // Đổ bóng nhẹ ở rìa để có cảm giác khối cầu
     ctx.beginPath(); path({ type: 'Sphere' });
     const shade = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.2, cx, cy, r);
     shade.addColorStop(0, 'rgba(255,255,255,0.04)');
@@ -446,7 +594,6 @@ function globeDraw() {
     ctx.fillStyle = shade;
     ctx.fill();
 
-    // Viền quả cầu phát sáng nhẹ
     ctx.save();
     ctx.shadowColor = 'rgba(44, 160, 44, 0.35)';
     ctx.shadowBlur = 16;
@@ -456,21 +603,18 @@ function globeDraw() {
     ctx.stroke();
     ctx.restore();
 
-    // -------------------------------------------------------------
-    // CÁC CHẤM QUỐC GIA + NHÃN TÊN (nhãn fade-in khi zoom vào, fade-out khi zoom ra)
-    // -------------------------------------------------------------
     const center = [s.lon, s.lat];
     s.markers = [];
     const labels = [];
 
     for (const c of s.countries) {
         const dist = d3.geoDistance(center, [c.lon, c.lat]);
-        if (dist >= Math.PI / 2 - 0.02) continue;            // nằm ở mặt sau quả cầu
+        if (dist >= Math.PI / 2 - 0.02) continue;
         const p = proj([c.lon, c.lat]);
         if (!p || isNaN(p[0]) || isNaN(p[1])) continue;
         const rad = c.size / 2;
 
-        ctx.save();                                           // bọc riêng để style không rò sang chấm khác
+        ctx.save();
         ctx.beginPath();
         ctx.arc(p[0], p[1], rad, 0, Math.PI * 2);
         ctx.globalAlpha = 0.9;
@@ -486,15 +630,10 @@ function globeDraw() {
         labels.push({ c, x: p[0], y: p[1], rad, dist });
     }
 
-    // -------------------------------------------------------------
-    // NHÃN TÊN QUỐC GIA (mọi nước trên bản đồ) - vẽ SAU các chấm để chữ nằm trên cùng
-    //  * Nước lớn hiện ngay; nước nhỏ chỉ hiện khi zoom đủ sâu, mờ dần vào/ra theo kích thước trên màn hình
-    //  * Tên không đè nhau, né các chấm dữ liệu, mờ dần khi gần rìa quả cầu
-    // -------------------------------------------------------------
     const smooth = (v) => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
-    const fs = Math.min(13, Math.max(10, 10 + (s.zoom - 1) * 1.5));   // chữ to dần nhẹ khi zoom
+    const fs = Math.min(13, Math.max(10, 10 + (s.zoom - 1) * 1.5));
     const th = fs + 1;
-    const queue = [];                                                  // đã xếp theo ưu tiên: nước lớn trước
+    const queue = [];
 
     if (s.countryLabels.length) {
         const fade = smooth(s.labelAlpha);
@@ -504,7 +643,7 @@ function globeDraw() {
                 if (dist >= Math.PI / 2 - 0.05) continue;
                 const facing = Math.min(1, (Math.PI / 2 - dist) / 0.35);
                 const tw = f.tw * fs / GLOBE_LABEL_FONT_PX;
-                const onScreen = Math.sqrt(f.area) * r;                // bề ngang gần đúng của nước trên màn hình (px)
+                const onScreen = Math.sqrt(f.area) * r;
                 const lod = smooth((onScreen / tw - GLOBE_LABEL_FIT) / 0.12);
                 const a = fade * facing * lod;
                 if (a < 0.02) continue;
@@ -514,7 +653,6 @@ function globeDraw() {
             }
         }
     } else {
-        // Dự phòng (bản đồ không có tên nước): chỉ gắn tên cho các chấm dữ liệu, hiện dần khi zoom vào
         const zA = smooth((s.zoom - 1.15) / 0.15);
         if (zA > 0.02) {
             ctx.save();
@@ -536,12 +674,10 @@ function globeDraw() {
         ctx.textBaseline = 'top';
         ctx.lineJoin = 'round';
 
-        // Các chấm dữ liệu là vật cản: nhãn không được đè lên chúng
         const placed = s.markers.map(m => [m.x - m.r - 1, m.y - m.r - 1, m.x + m.r + 1, m.y + m.r + 1]);
         const overlaps = (box) => placed.some(q => box[0] < q[2] && box[2] > q[0] && box[1] < q[3] && box[3] > q[1]);
 
         for (const Q of queue) {
-            // Nước nào có chấm dữ liệu ngay tâm thì đặt tên ngay dưới (hoặc trên) chấm đó
             const dot = Q.dot || s.markers.find(m => Math.hypot(m.x - Q.x, m.y - Q.y) < m.r + 12) || null;
             const lx = dot ? dot.x : Q.x;
             const spots = dot ? [dot.y + dot.r + 4, dot.y - dot.r - 4 - th] : [Q.y - th / 2];
@@ -555,7 +691,7 @@ function globeDraw() {
 
             ctx.globalAlpha = Q.a;
             ctx.lineWidth = 2.5;
-            ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';               // viền đen để chữ không chìm vào nền
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
             ctx.strokeText(Q.name, lx, ty);
             ctx.fillStyle = '#e6edf3';
             ctx.fillText(Q.name, lx, ty);
@@ -565,56 +701,41 @@ function globeDraw() {
 
     if (s.hudAlpha > 0.01 && s.selectedCountry) {
         const c = s.selectedCountry;
-        
-        // Tính vị trí chấm đang được chọn trên màn hình
         const p = proj([c.lon, c.lat]);
-        
-        // Nếu điểm đó khuất ở mặt sau, ẩn HUD đi (hoặc làm mờ)
         const distToCenter = d3.geoDistance(center, [c.lon, c.lat]);
         const isVisible = (distToCenter < Math.PI / 2 - 0.02) && p && !isNaN(p[0]);
 
         if (isVisible) {
             ctx.save();
             ctx.globalAlpha = s.hudAlpha;
-            
-            // Tọa độ gốc (ngay chấm)
-            const sx = p[0];
-            const sy = p[1];
-            
-            // Tọa độ bảng HUD (kéo xiên lên phía trên bên phải màn hình)
-            // Cố định bảng lệch so với tâm quả cầu để không bị che khuất
+            const sx = p[0], sy = p[1];
             const targetX = sx > cx ? sx - 220 : sx + 80;
             const targetY = sy > cy ? sy - 150 : sy - 80;
             
-            // 1. Vẽ tia Laser (Đường nối từ chấm tới bảng HUD)
             ctx.beginPath();
             ctx.moveTo(sx, sy);
-            ctx.lineTo(sx, sy - 20); // Đi thẳng lên một chút
-            ctx.lineTo(targetX, targetY); // Xiên ra bảng
-            ctx.strokeStyle = 'rgba(46, 160, 67, 0.8)'; // Xanh neon
+            ctx.lineTo(sx, sy - 20);
+            ctx.lineTo(targetX, targetY);
+            ctx.strokeStyle = 'rgba(46, 160, 67, 0.8)';
             ctx.lineWidth = 1.5;
-            ctx.setLineDash([4, 4]); // Nét đứt mang cảm giác công nghệ
+            ctx.setLineDash([4, 4]);
             ctx.stroke();
-            ctx.setLineDash([]); // Reset nét đứt
+            ctx.setLineDash([]);
 
-            // 2. Vẽ bảng HUD chính (Hologram Box)
-            const boxWidth = 200;
+            const boxWidth = 205;
             const boxHeight = 110;
             
-            // Khung nền trong suốt
             ctx.beginPath();
             ctx.rect(targetX, targetY - boxHeight / 2, boxWidth, boxHeight);
-            ctx.fillStyle = 'rgba(5, 8, 14, 0.85)'; // Đen mờ
+            ctx.fillStyle = 'rgba(5, 8, 14, 0.88)';
             ctx.fill();
             
-            // Viền phát sáng 
             ctx.lineWidth = 1;
             ctx.strokeStyle = 'rgba(46, 160, 67, 0.9)';
             ctx.shadowColor = 'rgba(46, 160, 67, 1)';
             ctx.shadowBlur = 10;
             ctx.stroke();
             
-            // 4 góc ngắm (Corner brackets) phong cách Sci-Fi
             ctx.shadowBlur = 0;
             ctx.lineWidth = 2;
             const cornerSize = 10;
@@ -622,50 +743,39 @@ function globeDraw() {
             const yBot = targetY + boxHeight / 2;
             
             ctx.beginPath();
-            // Góc trên trái
             ctx.moveTo(targetX, yTop + cornerSize); ctx.lineTo(targetX, yTop); ctx.lineTo(targetX + cornerSize, yTop);
-            // Góc trên phải
             ctx.moveTo(targetX + boxWidth - cornerSize, yTop); ctx.lineTo(targetX + boxWidth, yTop); ctx.lineTo(targetX + boxWidth, yTop + cornerSize);
-            // Góc dưới phải
             ctx.moveTo(targetX + boxWidth, yBot - cornerSize); ctx.lineTo(targetX + boxWidth, yBot); ctx.lineTo(targetX + boxWidth - cornerSize, yBot);
-            // Góc dưới trái
             ctx.moveTo(targetX + cornerSize, yBot); ctx.lineTo(targetX, yBot); ctx.lineTo(targetX, yBot - cornerSize);
             ctx.stroke();
 
-            // 3. Đổ Text vào HUD
             ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
-            
-            // Lấy cờ quốc gia
             const flag = getFlagEmoji(c.name);
 
-            // Tên quốc gia (Vàng cam) + Cờ
-            ctx.font = 'bold 15px "Segoe UI", Roboto, sans-serif';
+            ctx.font = 'bold 14px "Segoe UI", Roboto, sans-serif';
             ctx.fillStyle = '#ff9a2e';
-            ctx.fillText(`${flag}  ${c.name.toUpperCase()}`, targetX + 15, yTop + 15);
+            ctx.fillText(`${flag}  ${c.name.toUpperCase()}`, targetX + 14, yTop + 14);
             
-            // Line gạch ngang nhỏ
             ctx.beginPath();
-            ctx.moveTo(targetX + 15, yTop + 35);
-            ctx.lineTo(targetX + 80, yTop + 35);
+            ctx.moveTo(targetX + 14, yTop + 34);
+            ctx.lineTo(targetX + 80, yTop + 34);
             ctx.strokeStyle = '#3b4a5e';
             ctx.lineWidth = 1;
             ctx.stroke();
 
-            // Thông số
             ctx.font = '12px "Segoe UI", Roboto, sans-serif';
             ctx.fillStyle = '#8b949e';
-            ctx.fillText("DOANH THU:", targetX + 15, yTop + 45);
-            ctx.fillText("TỶ TRỌNG:", targetX + 15, yTop + 65);
-            ctx.fillText("SỐ ĐƠN:", targetX + 15, yTop + 85);
+            ctx.fillText("DOANH THU:", targetX + 14, yTop + 44);
+            ctx.fillText("TỶ TRỌNG:", targetX + 14, yTop + 64);
+            ctx.fillText("SỐ ĐƠN:", targetX + 14, yTop + 84);
             
-            // Giá trị
             ctx.font = 'bold 12px "Segoe UI", Roboto, sans-serif';
             ctx.fillStyle = '#f0f6fc';
-            ctx.fillText(`$${c.rev.toLocaleString()}`, targetX + 90, yTop + 45);
-            ctx.fillText(`${c.percentage.toFixed(1)}%`, targetX + 90, yTop + 65);
+            ctx.fillText(`$${c.rev.toLocaleString()}`, targetX + 92, yTop + 44);
+            ctx.fillText(`${c.percentage.toFixed(1)}%`, targetX + 92, yTop + 64);
             ctx.fillStyle = '#58a6ff';
-            ctx.fillText((c.orders || 0).toLocaleString(), targetX + 90, yTop + 85);
+            ctx.fillText((c.orders || 0).toLocaleString(), targetX + 92, yTop + 84);
 
             ctx.restore();
         }
@@ -687,25 +797,22 @@ function globeFrame(ts) {
         s.lon = (s.lon + GLOBE_SPEED * dt / 1000) % 360;
     }
 
-    // Zoom mượt: tiến dần tới mức zoom đích thay vì nhảy bậc theo từng nấc lăn chuột
     s.zoom += (s.zoomTarget - s.zoom) * (1 - Math.exp(-dt / 90));
     s.hudAlpha += (s.hudTargetAlpha - s.hudAlpha) * (1 - Math.exp(-dt / 150));
     if (Math.abs(s.zoomTarget - s.zoom) < 0.0005) s.zoom = s.zoomTarget;
 
-    // Tên quốc gia: fade-in mượt ngay khi dữ liệu bản đồ tải xong (phần fade theo zoom nằm trong globeDraw)
     if (s.countryLabels.length) s.labelAlpha = Math.min(1, s.labelAlpha + dt / GLOBE_LABEL_FADE_MS);
 
     globeDraw();
 }
 
 function startGlobeRotation() {
-    if (globeState.running) return;            // đã chạy rồi thì thôi, không khởi động lại
+    if (globeState.running) return;
     globeState.running = true;
     globeState.last = null;
     globeState.raf = requestAnimationFrame(globeFrame);
 }
 
-// Điểm đặt tên của một nước: tâm của mảnh đất LỚN NHẤT (tránh bị kéo lệch bởi các đảo xa, vd. Alaska/Hawaii của Mỹ)
 function geoLabelPoint(f) {
     let g = f;
     if (f.geometry && f.geometry.type === 'MultiPolygon') {
@@ -733,7 +840,6 @@ function globeLoadWorld() {
                 s.land = topojson.feature(world, world.objects.land);
                 s.borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
 
-                // Tên từng quốc gia (world-atlas có sẵn properties.name). Lỗi ở đây không làm mất đất liền/biên giới.
                 try {
                     const ctx = s.ctx;
                     ctx.save();
@@ -750,7 +856,7 @@ function globeLoadWorld() {
                             };
                         })
                         .filter(f => isFinite(f.lon) && isFinite(f.lat) && f.area > 0)
-                        .sort((a, b) => b.area - a.area);        // nước lớn xếp trước = được ưu tiên đặt tên
+                        .sort((a, b) => b.area - a.area);
                     ctx.restore();
                 } catch (e) {
                     s.countryLabels = [];
@@ -764,7 +870,6 @@ function globeLoadWorld() {
 function globeBindEvents() {
     const s = globeState, el = s.container;
 
-    // Kéo chuột / vuốt để xoay
     el.addEventListener('pointerdown', (e) => {
         s.dragging = true;
         s.dragX = e.clientX; s.dragY = e.clientY;
@@ -779,14 +884,13 @@ function globeBindEvents() {
         const mx = e.clientX - rect.left, my = e.clientY - rect.top;
 
         if (s.dragging) {
-            const k = (180 / Math.PI) / (s.base * s.zoom);   // px -> độ (khớp tốc độ tay với bề mặt)
+            const k = (180 / Math.PI) / (s.base * s.zoom);
             s.lon -= (e.clientX - s.dragX) * k;
             s.lat = Math.max(-90, Math.min(90, s.lat + (e.clientY - s.dragY) * k));
             s.dragX = e.clientX; s.dragY = e.clientY;
             return;
         }
 
-        // Tooltip khi rê vào chấm quốc gia (duyệt từ chấm nằm trên cùng)
         let hit = null;
         for (let j = s.markers.length - 1; j >= 0; j--) {
             const m = s.markers[j];
@@ -810,7 +914,6 @@ function globeBindEvents() {
     });
 
     const endDrag = (e) => {
-        // Xử lý khi click vào 1 chấm (HUD) - Chỉ tính là click nếu chuột không di chuyển xa
         if (e && e.type === 'pointerup') {
             const dragDist = Math.hypot(e.clientX - s.dragX, e.clientY - s.dragY);
             if (dragDist < 5) { 
@@ -827,18 +930,13 @@ function globeBindEvents() {
 
                 if (clickedMarker) {
                     s.selectedCountry = clickedMarker.c;
-                    s.hudTargetAlpha = 1; // Hiện HUD
-                    
-                    // -- HIỆU ỨNG FOCUS ZOOM: Xoay về tâm & Zoom sát vào --
+                    s.hudTargetAlpha = 1;
                     s.lon = clickedMarker.c.lon;
                     s.lat = clickedMarker.c.lat;
-                    s.zoomTarget = 2.2;  // Mức zoom đẹp để hiện rõ khu vực
-                    
+                    s.zoomTarget = 2.2;
                 } else {
-                    s.hudTargetAlpha = 0; // Tắt HUD 
+                    s.hudTargetAlpha = 0;
                     s.selectedCountry = null;
-                    
-                    // -- NHẢ ZOOM: Quay lại góc nhìn toàn cảnh --
                     s.zoomTarget = 1.0; 
                 }
             }
@@ -854,24 +952,15 @@ function globeBindEvents() {
     el.addEventListener('pointercancel', endDrag);
     el.addEventListener('pointerleave', () => { if (!s.dragging && s.tip) s.tip.style.display = 'none'; });
 
-    // =========================================================
-    // LĂN BÁNH XE CHUỘT (WHEEL) ĐỂ PHÓNG TO / THU NHỎ
-    // =========================================================
     el.addEventListener('wheel', (e) => {
         e.preventDefault(); 
-        
         s.zoomTarget = Math.max(GLOBE_MIN_ZOOM, Math.min(GLOBE_MAX_ZOOM, s.zoomTarget * Math.exp(-e.deltaY * 0.0015)));
-        
-        // Tự tắt HUD và nhả cờ chọn khi người dùng chủ động lăn chuột
         if (s.hudTargetAlpha > 0) {
             s.hudTargetAlpha = 0; 
             s.selectedCountry = null; 
         }
     }, { passive: false });
 
-    // =========================================================
-    // NHẤP ĐÚP CHUỘT (DBLCLICK) ĐỂ RESET VỀ BAN ĐẦU
-    // =========================================================
     el.addEventListener('dblclick', () => { 
         s.zoomTarget = 1.0; 
         s.hudTargetAlpha = 0;
@@ -919,15 +1008,11 @@ function renderGlobe3D() {
     startGlobeRotation();
 }
 
-// ==============================================================
-// 7. PING SERVER THỜI GIAN THỰC (THAY CHO "12ms" GÁN TĨNH)
-//    ≤ 100ms: xanh lá (Hoạt động) | 101–300ms: cam (Chập chờn) | > 300ms / lỗi: đỏ
-// ==============================================================
-const PING_INTERVAL_MS = 5000;   // đo lại mỗi 5 giây
-const PING_TIMEOUT_MS = 5000;    // quá 5 giây coi như mất kết nối
+const PING_INTERVAL_MS = 5000;
+const PING_TIMEOUT_MS = 5000;
 const PING_GOOD_MAX = 100;
 const PING_MEDIUM_MAX = 300;
-const pingSamples = [];          // giữ 3 lần đo gần nhất để số hiển thị ổn định, không nhảy loạn
+const pingSamples = [];
 
 const PING_COLORS = {
     checking: { color: '#e6edf3', glow: 'none' },
@@ -947,7 +1032,6 @@ function setPingStatus(level, label) {
     icon.classList.add('ping-' + level);
     text.classList.add('ping-' + level);
 
-    // Tô màu trực tiếp để luôn sáng rõ, không phụ thuộc CSS có bị cache hay không
     const c = PING_COLORS[level] || PING_COLORS.checking;
     text.style.color = c.color;
     text.style.textShadow = c.glow;
@@ -966,7 +1050,6 @@ async function measurePing() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
     try {
-        // HEAD tới chính server của bạn (file tĩnh nhỏ) + cache-busting để đo đúng độ trễ thật
         const start = performance.now();
         const res = await fetch('/static/js/main.js?ping=' + Date.now(), {
             method: 'HEAD',
@@ -994,21 +1077,17 @@ async function measurePing() {
 document.addEventListener('DOMContentLoaded', () => {
     measurePing();
     setInterval(() => {
-        if (!document.hidden) measurePing();   // tab đang ẩn thì không ping cho đỡ tốn tài nguyên
+        if (!document.hidden) measurePing();
     }, PING_INTERVAL_MS);
     window.addEventListener('online', measurePing);
     window.addEventListener('offline', measurePing);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) measurePing(); });
 });
 
-// ==============================================================
-// 8. TẢI NHẬN ĐỊNH CHUYÊN GIA ĐỘNG TỪ BÁO CÁC BÁO (RSS FEED)
-// ==============================================================
 async function fetchExpertQuotes() {
     const quotesContainer = document.getElementById('expertQuotesContainer');
     if (!quotesContainer) return;
 
-    // Danh sách quote dự phòng (Fallback) nếu API lỗi hoặc không có mạng
     const fallbackQuotes = [
         {
             title: "Phân tích RFM là chìa khóa để khai mở giá trị vòng đời khách hàng trong kỷ nguyên số.",
@@ -1028,15 +1107,11 @@ async function fetchExpertQuotes() {
         }
     ];
 
-    // Hàm render HTML động
     const renderQuotes = (quotesArray) => {
         let htmlContent = '';
-        
-        // Chỉ lấy tối đa 2 bài mới nhất để nhét vừa layout
         const displayItems = quotesArray.slice(0, 2); 
 
         displayItems.forEach((item, index) => {
-            // Lấy thời gian xuất bản, nếu không có thì ghi ngẫu nhiên "X giờ trước"
             let timeAgo = item.time;
             if (!timeAgo) {
                 const pubDate = new Date(item.pubDate);
@@ -1044,23 +1119,22 @@ async function fetchExpertQuotes() {
                 const diffMs = now - pubDate;
                 const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
                 timeAgo = diffHrs > 0 ? `${diffHrs} giờ trước` : "Vừa xong";
-                if(isNaN(diffHrs)) timeAgo = `${index + 2} giờ trước`;
+                if (isNaN(diffHrs)) timeAgo = `${index + 2} giờ trước`;
             }
 
-            // Sinh random avatar cho nó ngầu (dùng Pravatar)
             const randomAvatar = item.img || `https://i.pravatar.cc/150?u=${encodeURIComponent(item.author || item.title)}`;
 
             htmlContent += `
                 <div class="commentary-card ${index === 0 ? 'mb-3' : ''}">
                     <div class="commentary-title">
-                        <i class="fa-solid fa-quote-left quote-icon"></i> ${item.title}
+                        <i class="fa-solid fa-quote-left quote-icon"></i> ${escapeHtml(item.title)}
                     </div>
-                    ${item.desc && index === 0 ? `<div class="commentary-text">${item.desc.substring(0, 150)}...</div>` : ''}
-                    <a href="${item.link}" target="_blank" class="expert-profile ${index === 1 ? 'mt-3' : ''}">
+                    ${item.desc && index === 0 ? `<div class="commentary-text">${escapeHtml(item.desc.substring(0, 125))}...</div>` : ''}
+                    <a href="${item.link}" target="_blank" class="expert-profile ${index === 1 ? 'mt-2' : ''}">
                         <img src="${randomAvatar}" alt="Avatar" class="expert-avatar">
                         <div class="expert-info">
-                            <span class="expert-name">${item.author || "Chuyên gia Phân tích"}</span>
-                            <span class="expert-time">${timeAgo}</span>
+                            <span class="expert-name">${escapeHtml(item.author || "Chuyên gia Phân tích")}</span>
+                            <span class="expert-time">${escapeHtml(timeAgo)}</span>
                         </div>
                     </a>
                 </div>
@@ -1069,9 +1143,7 @@ async function fetchExpertQuotes() {
         quotesContainer.innerHTML = htmlContent;
     };
 
-    // Sử dụng RSS chuyên mục Góc nhìn / Kinh doanh của báo mạng
-    // Ví dụ dùng VNExpress Góc nhìn
-    const rssUrl = 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664'; // Mục "Finance" của CNBC
+    const rssUrl = 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664';
     const apiEndpoint = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
 
     try {
@@ -1079,18 +1151,10 @@ async function fetchExpertQuotes() {
         const data = await response.json();
         
         if (data.status === 'ok' && data.items.length >= 2) {
-            // Chuyển đổi format data từ RSS cho chuẩn khớp
             const mappedQuotes = data.items.map(item => {
-                
-                // Lấy tên tác giả (nếu CNBC có trả về trường author) hoặc dùng tạm chữ "Financial Analyst"
                 let authorName = item.author || "Financial Analyst";
-                if (authorName.length > 30) authorName = "CNBC Analyst"; // Tránh tên tác giả bị quá dài
-                
-                // Xử lý loại bỏ các thẻ HTML rác trong description (nếu có)
-                let descText = "";
-                if (item.description) {
-                   descText = item.description.replace(/(<([^>]+)>)/gi, "").trim();
-                }
+                if (authorName.length > 30) authorName = "CNBC Analyst";
+                let descText = item.description ? item.description.replace(/(<([^>]+)>)/gi, "").trim() : "";
 
                 return {
                     title: item.title,
@@ -1102,10 +1166,79 @@ async function fetchExpertQuotes() {
             });
             renderQuotes(mappedQuotes);
         } else {
-            renderQuotes(fallbackQuotes); // Nếu RSS không trả về đủ 2 bài
+            renderQuotes(fallbackQuotes);
         }
     } catch (error) {
-        console.error("Lỗi khi tải Quote chuyên gia:", error);
-        renderQuotes(fallbackQuotes); // Rớt mạng / chặn API
+        renderQuotes(fallbackQuotes);
+    }
+}
+
+async function loadModelDiagnostics() {
+    try {
+        const res = await fetch('/api/model-diagnostics');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.status === 'ok') {
+            const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+            setEl('diagAlgorithm', data.algorithm || 'XGBClassifier');
+            setEl('diagEstimators', data.n_estimators);
+            setEl('diagMaxDepth', data.max_depth);
+            setEl('diagLearningRate', data.learning_rate);
+            setEl('diagObjective', data.objective);
+            if (Array.isArray(data.features)) {
+                setEl('diagFeatures', data.features.join(', '));
+            }
+            setEl('diagCustomersCount', `${Number(data.total_customers_indexed || 0).toLocaleString()} khách hàng`);
+
+            if (data.feature_importances) {
+                renderFeatureImportanceChart(data.feature_importances);
+            }
+
+            renderSegmentDistributionChart(data.segment_stats || [], data.rfm_error);
+
+            if (Array.isArray(data.segment_stats) && data.segment_stats.length > 0) {
+                data.segment_stats.forEach(s => {
+                    setEl(`statCluster${s.code}`, `${s.count.toLocaleString()} KH • $${Math.round(s.revenue).toLocaleString()}`);
+                });
+
+                const profileTbody = document.getElementById('clusterProfileTableBody');
+                if (profileTbody) {
+                    profileTbody.innerHTML = data.segment_stats.map(s => {
+                        const badgeCls = s.code === 2 ? 'bg-success' : (s.code === 1 ? 'bg-danger' : 'bg-primary');
+                        return `
+                            <tr>
+                                <td><span class="badge ${badgeCls}">${s.code}</span></td>
+                                <td class="fw-bold">${escapeHtml(s.name)}</td>
+                                <td>${s.count.toLocaleString()}</td>
+                                <td class="text-success fw-bold">$${s.revenue.toLocaleString()}</td>
+                                <td>${s.avg_recency}</td>
+                                <td>${s.avg_frequency}</td>
+                                <td class="text-info fw-bold">$${s.avg_monetary.toLocaleString()}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+            }
+
+            if (data.strategies) {
+                if (data.strategies[0]) setEl('playbook0', data.strategies[0]);
+                if (data.strategies[1]) setEl('playbook1', data.strategies[1]);
+                if (data.strategies[2]) setEl('playbook2', data.strategies[2]);
+            }
+        }
+    } catch (err) {
+        console.warn('Chưa tải được thông số chẩn đoán mô hình:', err);
+    }
+}
+
+async function clearSystemCache() {
+    const msgEl = document.getElementById('cacheStatusMsg');
+    try {
+        const res = await fetch('/api/cache/clear', { method: 'POST' });
+        const data = await res.json();
+        if (msgEl) msgEl.textContent = data.message || 'Đã làm mới cache.';
+        loadModelDiagnostics();
+    } catch (err) {
+        if (msgEl) msgEl.textContent = 'Lỗi khi làm mới cache.';
     }
 }
