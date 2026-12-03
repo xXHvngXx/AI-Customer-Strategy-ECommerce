@@ -20,9 +20,14 @@ document.addEventListener('DOMContentLoaded', () => {
     toggleOutside?.addEventListener('click', toggleMenu);
 
     bindSweepControls();
+    bindRoiControls();
+
     loadLabMetrics();
+    load3DClusterSpace();
+    runRoiSimulation();
     runSensitivitySweep();
     loadTreeInsights();
+    loadCrossValidationReport();
 });
 
 async function loadLabMetrics() {
@@ -110,6 +115,212 @@ function renderClassReport(report) {
     }).join('');
 }
 
+/* ======================== 1. KHÔNG GIAN PHÂN CỤM 3D RFM ======================== */
+async function load3DClusterSpace() {
+    const chartEl = document.getElementById('cluster3dChart');
+    if (!chartEl) return;
+
+    try {
+        const res = await fetch('/api/xgb-cluster-3d?sample_limit=900');
+        const data = await res.json();
+        if (!res.ok) return;
+
+        document.getElementById('badgeSilhouette').textContent = `Silhouette Score: ${data.silhouette_score}`;
+        document.getElementById('badgeDisagreement').textContent = `Bất đồng nhãn: ${data.disagreement_count} / ${data.total_customers} KH`;
+
+        render3DScatter(chartEl, data.points || [], data.centroids || []);
+        renderCentroidsTable(data.centroids || []);
+        renderDisagreementTable(data.borderline_cases || []);
+    } catch (err) {
+        console.error('Lỗi tải không gian cụm 3D:', err);
+    }
+}
+
+function render3DScatter(chartEl, points, centroids) {
+    const colors = { 0: '#1f77b4', 1: '#d62728', 2: '#2ca02c' };
+    const names = { 0: 'Khách Hàng Thường (0)', 1: 'Khách Ngủ Đông (1)', 2: 'Khách VIP (2)' };
+
+    const traces = [0, 1, 2].map(segId => {
+        const sub = points.filter(p => p.segment_id === segId);
+        return {
+            x: sub.map(p => p.Recency),
+            y: sub.map(p => p.Frequency),
+            z: sub.map(p => p.Monetary),
+            text: sub.map(p => `ID #${p.customer_id}<br>Tự tin: ${p.confidence_pct}%`),
+            name: names[segId],
+            mode: 'markers',
+            type: 'scatter3d',
+            marker: {
+                size: segId === 2 ? 6 : 3.8,
+                color: colors[segId],
+                opacity: 0.82
+            },
+            hovertemplate: '<b>%{text}</b><br>Recency: %{x} ngày<br>Frequency: %{y} đơn<br>Monetary: $%{z:,.2f}<extra></extra>'
+        };
+    });
+
+    if (centroids.length > 0) {
+        traces.push({
+            x: centroids.map(c => c.Recency),
+            y: centroids.map(c => c.Frequency),
+            z: centroids.map(c => c.Monetary),
+            text: centroids.map(c => `Tâm cụm: ${c.segment_name}`),
+            name: 'Tâm cụm (Centroids)',
+            mode: 'markers',
+            type: 'scatter3d',
+            marker: {
+                size: 10,
+                color: '#ffdf5d',
+                symbol: 'diamond',
+                line: { color: '#000000', width: 1.5 }
+            },
+            hovertemplate: '<b>%{text}</b><br>R: %{x} | F: %{y} | M: $%{z:,.2f}<extra></extra>'
+        });
+    }
+
+    const layout = {
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
+        font: { color: '#e6edf3', size: 11 },
+        scene: {
+            xaxis: { title: 'Recency (Ngày)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
+            yaxis: { title: 'Frequency (Đơn)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
+            zaxis: { title: 'Monetary ($)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
+        },
+        legend: { orientation: 'h', y: 1.05, x: 0.5, xanchor: 'center' },
+        margin: { t: 10, b: 10, l: 0, r: 0 },
+        height: 415
+    };
+
+    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+}
+
+function renderCentroidsTable(centroids) {
+    const tbody = document.getElementById('centroidsTableBody');
+    if (!tbody) return;
+
+    tbody.innerHTML = centroids.map(c => {
+        const badgeCls = c.segment_id === 2 ? 'bg-success' : (c.segment_id === 1 ? 'bg-danger' : 'bg-primary');
+        return `
+            <tr>
+                <td><span class="badge ${badgeCls}">${escapeHtml(c.segment_name)}</span></td>
+                <td class="text-end">${Number(c.count).toLocaleString()}</td>
+                <td class="text-end">${c.Recency}</td>
+                <td class="text-end">${c.Frequency}</td>
+                <td class="text-end text-warning fw-semibold">$${Number(c.Monetary).toLocaleString()}</td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function renderDisagreementTable(records) {
+    const tbody = document.getElementById('disagreementTableBody');
+    if (!tbody) return;
+
+    if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center text-success">100% đồng thuận giữa K-Means và XGBoost</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = records.map(r => `
+        <tr>
+            <td class="fw-bold text-info">#${r.customer_id}</td>
+            <td><small>${escapeHtml(r.kmeans_segment)}</small></td>
+            <td><small class="text-warning fw-semibold">${escapeHtml(r.xgb_segment)}</small></td>
+            <td class="text-end">${r.confidence_pct}%</td>
+        </tr>
+    `).join('');
+}
+
+/* ======================== 2. MÔ PHỎNG CHIẾN DỊCH & ROI ======================== */
+function bindRoiControls() {
+    document.getElementById('runRoiSimBtn')?.addEventListener('click', runRoiSimulation);
+}
+
+async function runRoiSimulation() {
+    const formData = new URLSearchParams();
+    formData.append('recency', document.getElementById('roiRecency')?.value || 45);
+    formData.append('frequency', document.getElementById('roiFrequency')?.value || 18);
+    formData.append('monetary', document.getElementById('roiMonetary')?.value || 4200);
+    formData.append('campaign_cost', document.getElementById('roiCost')?.value || 35);
+    formData.append('discount_rate', document.getElementById('roiDiscount')?.value || 0.12);
+    formData.append('expected_freq_boost', document.getElementById('roiFreqBoost')?.value || 4);
+    formData.append('expected_monetary_boost', document.getElementById('roiMonetaryBoost')?.value || 1500);
+    formData.append('recency_reset_days', document.getElementById('roiRecencyReset')?.value || 3);
+
+    try {
+        const res = await fetch('/api/xgb-roi-simulate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formData
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') return;
+
+        document.getElementById('roiBeforeSeg').textContent = data.before.segment_name;
+        document.getElementById('roiAfterSeg').textContent = data.after.segment_name;
+
+        const lift = data.impact.vip_probability_lift_pct;
+        document.getElementById('roiVipLift').textContent = `${lift >= 0 ? '+' : ''}${lift}%`;
+
+        document.getElementById('roiGrossRev').textContent = `$${Number(data.impact.gross_incremental_revenue).toLocaleString()}`;
+
+        const netEl = document.getElementById('roiNetProfit');
+        const netVal = data.impact.net_profit;
+        netEl.textContent = `${netVal >= 0 ? '+$' : '-$'}${Math.abs(netVal).toLocaleString()}`;
+        netEl.className = netVal >= 0 ? 'fw-bold text-success' : 'fw-bold text-danger';
+
+        document.getElementById('roiPercent').textContent = `${data.impact.roi_percent}%`;
+
+        const badge = document.getElementById('roiRecommendationBadge');
+        badge.textContent = data.impact.recommendation;
+        badge.className = netVal > 0
+            ? 'badge bg-success px-3 py-2'
+            : 'badge bg-danger px-3 py-2';
+
+        renderRoiProbabilityChart(data.before.probabilities, data.after.probabilities);
+    } catch (err) {
+        console.error('Lỗi mô phỏng ROI chiến dịch:', err);
+    }
+}
+
+function renderRoiProbabilityChart(beforeProbs, afterProbs) {
+    const chartEl = document.getElementById('roiCompareChart');
+    if (!chartEl) return;
+
+    const segNames = Object.keys(beforeProbs);
+    const traces = [
+        {
+            x: segNames,
+            y: segNames.map(k => beforeProbs[k]),
+            name: 'Trước Chiến Dịch',
+            type: 'bar',
+            marker: { color: '#6e7681' }
+        },
+        {
+            x: segNames,
+            y: segNames.map(k => afterProbs[k]),
+            name: 'Sau Chiến Dịch',
+            type: 'bar',
+            marker: { color: '#3fb950' }
+        }
+    ];
+
+    const layout = {
+        barmode: 'group',
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
+        font: { color: '#e6edf3', size: 11 },
+        yaxis: { title: 'Xác suất (%)', range: [0, 108], ticksuffix: '%', gridcolor: '#21262d' },
+        legend: { orientation: 'h', y: 1.22, x: 0.5, xanchor: 'center' },
+        margin: { t: 25, b: 35, l: 48, r: 10 },
+        height: 190
+    };
+
+    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+}
+
+/* ======================== 3. VÙNG BIÊN & SENSITIVITY ======================== */
 function renderBorderlineCases(cases) {
     const tbody = document.getElementById('borderlineTableBody');
     if (!tbody || !Array.isArray(cases)) return;
@@ -223,6 +434,7 @@ async function runSensitivitySweep() {
     }
 }
 
+/* ======================== 4. BOOSTER ANATOMY & 5-FOLD CV ======================== */
 async function loadTreeInsights() {
     try {
         const res = await fetch('/api/xgb-tree-insights');
@@ -318,4 +530,53 @@ function renderTopSplitRules(rules) {
             </tr>
         `;
     }).join('');
+}
+
+async function loadCrossValidationReport() {
+    try {
+        const res = await fetch('/api/xgb-evaluation');
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') return;
+
+        const r = data.report;
+        document.getElementById('cvMeanAcc').textContent = `Mean Acc: ${r.mean_accuracy_pct}% (±${r.std_accuracy_pct}%)`;
+        document.getElementById('cvMeanF1').textContent = `Macro F1: ${r.mean_macro_f1}`;
+        document.getElementById('cvMeanLoss').textContent = `Log-Loss: ${r.mean_log_loss}`;
+
+        const foldsBody = document.getElementById('cvFoldsBody');
+        if (foldsBody && Array.isArray(r.folds)) {
+            foldsBody.innerHTML = r.folds.map(f => `
+                <tr>
+                    <td class="fw-bold text-info">Fold #${f.fold}</td>
+                    <td class="text-end text-success fw-semibold">${f.accuracy_pct}%</td>
+                    <td class="text-end">${f.macro_f1}</td>
+                    <td class="text-end text-warning">${f.log_loss}</td>
+                </tr>
+            `).join('');
+        }
+
+        const chartEl = document.getElementById('permImportanceChart');
+        if (chartEl && r.permutation_importance) {
+            const feats = Object.keys(r.permutation_importance);
+            const means = feats.map(f => r.permutation_importance[f].importance_mean);
+            const stds = feats.map(f => r.permutation_importance[f].importance_std);
+
+            Plotly.newPlot(chartEl, [{
+                x: feats,
+                y: means,
+                error_y: { type: 'data', array: stds, visible: true, color: '#ffdf5d' },
+                type: 'bar',
+                marker: { color: ['#58a6ff', '#ff9a2e', '#3fb950'] }
+            }], {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                font: { color: '#e6edf3', size: 11.5 },
+                yaxis: { title: 'Độ giảm Macro F1', gridcolor: '#21262d' },
+                margin: { t: 15, b: 35, l: 55, r: 15 },
+                height: 215
+            }, { responsive: true });
+        }
+    } catch (err) {
+        console.error('Lỗi tải báo cáo 5-Fold CV:', err);
+    }
 }

@@ -33,6 +33,16 @@
                 </a>
             </li>
             <li class="nav-item">
+                <a href="#section-cluster3d" class="nav-link">
+                    <i class="fa-solid fa-cube text-info"></i> Không Gian Cụm 3D RFM
+                </a>
+            </li>
+            <li class="nav-item">
+                <a href="#section-roi" class="nav-link">
+                    <i class="fa-solid fa-sack-dollar text-warning"></i> Mô Phỏng Chiến Dịch ROI
+                </a>
+            </li>
+            <li class="nav-item">
                 <a href="#section-sensitivity" class="nav-link">
                     <i class="fa-solid fa-wave-square"></i> Ngưỡng Quyết Định Cây
                 </a>
@@ -47,13 +57,18 @@
                     <i class="fa-solid fa-diagram-project text-success"></i> Giải Phẫu Cây Booster
                 </a>
             </li>
+            <li class="nav-item">
+                <a href="#section-cv" class="nav-link">
+                    <i class="fa-solid fa-shield-halved text-primary"></i> Kiểm Định Chéo 5-Fold
+                </a>
+            </li>
         </ul>
 
         <div class="position-absolute bottom-0 start-0 w-100 p-3 small border-top border-secondary bg-dark bg-opacity-50">
             <p class="m-0 sys-status" style="font-size:14px;line-height:2;color:#e6edf3;">
                 <i class="fa-solid fa-circle-check text-success"></i>
                 <span class="sys-label">Module:</span>
-                <span class="text-success fw-bold">Diagnostics v2</span><br>
+                <span class="text-success fw-bold">Diagnostics v3</span><br>
                 <i class="fa-solid fa-brain sys-engine-icon mt-1"></i>
                 <span class="sys-label">Engine:</span>
                 <span class="sys-engine">XGBoost Core</span>
@@ -67,7 +82,7 @@
         <div class="dashboard-banner" style="border-left-color: #58a6ff;">
             <div>
                 <h3 class="m-0 fw-bold text-light" style="letter-spacing: 0.8px;">XGBOOST EVALUATION & SENSITIVITY LAB</h3>
-                <small class="text-muted">Kiểm định hiệu năng phân lớp thực nghiệm & phân tích điểm gãy xác suất cây quyết định</small>
+                <small class="text-muted">Kiểm định hiệu năng phân lớp thực nghiệm, không gian cụm 3D & mô phỏng lợi nhuận chiến dịch</small>
             </div>
             <div class="d-flex gap-2">
                 <a href="/" class="btn btn-outline-light btn-sm smooth-btn">
@@ -135,6 +150,180 @@
                     <div class="alert alert-dark border-secondary mt-auto mb-0 small">
                         <i class="fa-solid fa-circle-info text-info me-1"></i>
                         Nhóm <strong>Khách VIP (Cá Mập)</strong> có quy mô nhỏ nhưng Precision đạt <strong>100%</strong>, đảm bảo không phân bổ nhầm ngân sách đặc quyền cho khách hàng phổ thông.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MỚI 1: KHÔNG GIAN PHÂN CỤM 3D RFM -->
+        <div id="section-cluster3d" class="card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h5 class="text-info fw-bold m-0"><i class="fa-solid fa-cube"></i> Không Gian Phân Cụm 3 Chiều (3D RFM Space)</h5>
+                    <small>Trực quan hóa phân bố khách hàng trên 3 trục Recency – Frequency – Monetary kèm tâm cụm (Centroids).</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2 small">
+                    <span class="badge bg-dark border border-info px-3 py-2" id="badgeSilhouette">Silhouette: --</span>
+                    <span class="badge bg-dark border border-warning px-3 py-2" id="badgeDisagreement">Bất đồng K-Means/XGB: --</span>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-7">
+                    <div id="cluster3dChart" style="width: 100%; height: 420px;"></div>
+                </div>
+                <div class="col-lg-5 d-flex flex-column gap-3">
+                    <div class="p-3 rounded bg-dark border border-secondary">
+                        <h6 class="text-warning fw-bold mb-2"><i class="fa-solid fa-crosshairs"></i> Tọa Độ Tâm Cụm Trung Bình (Centroids)</h6>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-sm align-middle small mb-0">
+                                <thead>
+                                    <tr class="border-secondary">
+                                        <th>Phân Khúc</th>
+                                        <th class="text-end">SL</th>
+                                        <th class="text-end">R (Ngày)</th>
+                                        <th class="text-end">F (Đơn)</th>
+                                        <th class="text-end">M (USD)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="centroidsTableBody">
+                                    <tr><td colspan="5" class="text-center">Đang tính tâm cụm...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="p-3 rounded bg-dark border border-secondary flex-grow-1">
+                        <h6 class="text-danger fw-bold mb-2"><i class="fa-solid fa-code-compare"></i> Hồ Sơ Bất Đồng Nhãn (K-Means ≠ XGBoost)</h6>
+                        <div class="table-responsive" style="max-height: 215px;">
+                            <table class="table table-dark table-striped table-sm align-middle small mb-0">
+                                <thead>
+                                    <tr class="border-secondary">
+                                        <th>ID</th>
+                                        <th>K-Means</th>
+                                        <th>XGBoost</th>
+                                        <th class="text-end">Tự tin</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="disagreementTableBody">
+                                    <tr><td colspan="4" class="text-center">Đang quét sai lệch nhãn...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MỚI 2: MÔ PHỎNG CHIẾN DỊCH & LỢI NHUẬN RÒNG ROI -->
+        <div id="section-roi" class="card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h5 class="text-warning fw-bold m-0"><i class="fa-solid fa-sack-dollar"></i> Bộ Mô Phỏng Phản Thực Tế & Lợi Nhuận Chiến Dịch (Counterfactual ROI)</h5>
+                    <small>Dự phóng khả năng nâng hạng phân khúc và tính toán điểm hòa vốn ngân sách ưu đãi dựa trên <code>predict_proba</code>.</small>
+                </div>
+                <span class="badge bg-dark border border-warning px-3 py-2" id="roiRecommendationBadge">Sẵn sàng mô phỏng</span>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100">
+                        <h6 class="text-info fw-bold mb-3">1. Hồ Sơ Hiện Tại & Tham Số Chiến Dịch</h6>
+                        <div class="row g-2 mb-2">
+                            <div class="col-4">
+                                <label class="form-label small mb-1">Recency (Ngày)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiRecency" value="45" min="0">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small mb-1">Frequency (Đơn)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiFrequency" value="18" min="1">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small mb-1">Monetary ($)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiMonetary" value="4200" min="1">
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small mb-1">Chi phí chiến dịch ($)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiCost" value="35" min="0" step="5">
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small mb-1">Tỷ lệ chiết khấu (0 - 1)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiDiscount" value="0.12" min="0" max="0.9" step="0.01">
+                            </div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-4">
+                                <label class="form-label small mb-1">+ Đơn kỳ vọng</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiFreqBoost" value="4" min="0">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small mb-1">+ Chi tiêu ($)</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiMonetaryBoost" value="1500" min="0" step="50">
+                            </div>
+                            <div class="col-4">
+                                <label class="form-label small mb-1">Recency mới</label>
+                                <input type="number" class="form-control form-control-sm bg-dark text-light border-secondary" id="roiRecencyReset" value="3" min="0">
+                            </div>
+                        </div>
+
+                        <button type="button" id="runRoiSimBtn" class="btn btn-warning w-100 fw-bold btn-sm smooth-btn">
+                            <i class="fa-solid fa-calculator"></i> Chạy Mô Phỏng Chuyển Đổi & ROI
+                        </button>
+                    </div>
+                </div>
+
+                <div class="col-lg-7">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100 d-flex flex-column justify-content-between">
+                        <div>
+                            <h6 class="text-success fw-bold mb-3">2. Kết Quả Dịch Chuyển Phân Khúc & Hiệu Quả Kinh Tế</h6>
+                            <div class="row g-2 mb-3 text-center">
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded border border-secondary">
+                                        <small class="text-muted d-block">Phân khúc Trước</small>
+                                        <strong class="text-light" id="roiBeforeSeg">--</strong>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded border border-secondary">
+                                        <small class="text-muted d-block">Phân khúc Sau</small>
+                                        <strong class="text-info" id="roiAfterSeg">--</strong>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded border border-secondary">
+                                        <small class="text-muted d-block">Tăng xác suất VIP</small>
+                                        <strong class="text-warning" id="roiVipLift">--%</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3 text-center">
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded bg-black bg-opacity-50">
+                                        <small class="text-muted d-block">Doanh thu tăng thêm</small>
+                                        <span class="fw-bold text-light" id="roiGrossRev">$0</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded bg-black bg-opacity-50">
+                                        <small class="text-muted d-block">Lợi nhuận ròng (Net)</small>
+                                        <span class="fw-bold text-success" id="roiNetProfit">$0</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="p-2 rounded bg-black bg-opacity-50">
+                                        <small class="text-muted d-block">Tỷ suất hoàn vốn (ROI)</small>
+                                        <span class="fw-bold text-info" id="roiPercent">0%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="roiCompareChart" style="width: 100%; height: 195px;"></div>
                     </div>
                 </div>
             </div>
@@ -287,9 +476,54 @@
                 </table>
             </div>
         </div>
+
+        <!-- MỚI 3: KIỂM ĐỊNH CHÉO 5-FOLD CV & PERMUTATION IMPORTANCE -->
+        <div id="section-cv" class="card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h5 class="text-primary fw-bold m-0"><i class="fa-solid fa-shield-halved"></i> Kiểm Định Chéo 5-Fold Stratified CV & Permutation Importance</h5>
+                    <small>Báo cáo đánh giá độc lập từ <code>models/evaluation_report.json</code> chống quá khớp (Overfitting).</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2 small">
+                    <span class="badge bg-dark border border-success px-3 py-2" id="cvMeanAcc">Mean Acc: --%</span>
+                    <span class="badge bg-dark border border-info px-3 py-2" id="cvMeanF1">Macro F1: --</span>
+                    <span class="badge bg-dark border border-warning px-3 py-2" id="cvMeanLoss">Log-Loss: --</span>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100">
+                        <h6 class="text-info fw-bold mb-2">Kết Quả Từng Fold (5-Fold Stratified)</h6>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-striped align-middle small mb-0">
+                                <thead>
+                                    <tr class="border-secondary">
+                                        <th>Fold</th>
+                                        <th class="text-end">Accuracy (%)</th>
+                                        <th class="text-end">Macro F1-Score</th>
+                                        <th class="text-end">Multi-class Log-Loss</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cvFoldsBody">
+                                    <tr><td colspan="4" class="text-center">Đang nạp kết quả kiểm định chéo...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100">
+                        <h6 class="text-warning fw-bold mb-2">Permutation Importance (Mức Sụt Giảm Macro F1 Khi Hoán Vị)</h6>
+                        <div id="permImportanceChart" style="width: 100%; height: 220px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/static/js/xgb_lab.js?v=1.1"></script>
+    <script src="/static/js/xgb_lab.js?v=2.0"></script>
 </body>
 </html>

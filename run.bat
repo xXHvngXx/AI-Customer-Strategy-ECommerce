@@ -1,6 +1,6 @@
 @echo off
 title HUIT AI Command Center Server
-cd /d "D:\Ecommerce_Project"
+cd /d "%~dp0"
 
 echo ===================================================
 echo   STARTING AI CUSTOMER STRATEGY...
@@ -11,13 +11,13 @@ for /f "tokens=5" %%a in ('netstat -aon ^| findstr :8000 ^| findstr LISTENING') 
     taskkill /F /PID %%a >nul 2>&1
 )
 
-:: Kich hoat moi truong ao Python
-call venv\Scripts\activate
+:: Kich hoat moi truong ao Python (CMD khong bi chan ExecutionPolicy nhu PowerShell)
+call venv\Scripts\activate.bat
 
-:: Mo trinh duyet sau khi server khoi dong
-start "" http://127.0.0.1:8000
+:: Cho 2 giay cho server san sang roi tu dong mo trinh duyet
+start "" /b cmd /c "timeout /t 2 /nobreak >nul && start http://127.0.0.1:8000"
 
-:: Chay server FastAPI
+:: Chay server FastAPI voi che do tu dong nap lai khi sua code
 uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 
 pause

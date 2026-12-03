@@ -17,19 +17,21 @@ templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="index.html")
 
 
 @router.get("/xgb-lab", response_class=HTMLResponse)
 async def xgb_lab_page(request: Request):
-    return templates.TemplateResponse("xgb_lab.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="xgb_lab.html")
 
 
 @router.post("/predict-batch", response_class=HTMLResponse)
 async def predict_batch(request: Request, file: UploadFile = File(...)):
     if xgb_service.model is None:
         return templates.TemplateResponse(
-            "index.html", {"request": request, "batch_error": "Chưa tải được mô hình AI!"}
+            request=request,
+            name="index.html",
+            context={"batch_error": "Chưa tải được mô hình AI!"},
         )
 
     try:
@@ -39,8 +41,9 @@ async def predict_batch(request: Request, file: UploadFile = File(...)):
         required_cols = ["Recency", "Frequency", "Monetary"]
         if not all(col in df.columns for col in required_cols):
             return templates.TemplateResponse(
-                "index.html",
-                {"request": request, "batch_error": "File CSV thiếu các cột: Recency, Frequency, Monetary"},
+                request=request,
+                name="index.html",
+                context={"batch_error": "File CSV thiếu các cột: Recency, Frequency, Monetary"},
             )
 
         clean_input = df[required_cols].dropna()
@@ -50,9 +53,9 @@ async def predict_batch(request: Request, file: UploadFile = File(...)):
         summary = df["Phân Khúc AI"].value_counts().to_dict()
 
         return templates.TemplateResponse(
-            "index.html",
-            {
-                "request": request,
+            request=request,
+            name="index.html",
+            context={
                 "batch_success": True,
                 "total_records": len(df),
                 "summary": summary,
@@ -61,5 +64,7 @@ async def predict_batch(request: Request, file: UploadFile = File(...)):
         )
     except Exception as exc:
         return templates.TemplateResponse(
-            "index.html", {"request": request, "batch_error": f"Lỗi đọc file: {exc}"}
+            request=request,
+            name="index.html",
+            context={"batch_error": f"Lỗi đọc file: {exc}"},
         )

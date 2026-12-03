@@ -1,0 +1,104 @@
+{
+  "dataset_customers": 5862,
+  "cv_strategy": "5-Fold Stratified Cross-Validation",
+  "mean_accuracy_pct": 99.5735,
+  "std_accuracy_pct": 0.2157,
+  "mean_macro_f1": 0.8468,
+  "mean_log_loss": 0.0162,
+  "folds": [
+    {
+      "fold": 1,
+      "accuracy_pct": 99.8295,
+      "macro_f1": 0.9987,
+      "log_loss": 0.0176
+    },
+    {
+      "fold": 2,
+      "accuracy_pct": 99.318,
+      "macro_f1": 0.8533,
+      "log_loss": 0.0237
+    },
+    {
+      "fold": 3,
+      "accuracy_pct": 99.3174,
+      "macro_f1": 0.6628,
+      "log_loss": 0.0204
+    },
+    {
+      "fold": 4,
+      "accuracy_pct": 99.6587,
+      "macro_f1": 0.8868,
+      "log_loss": 0.0089
+    },
+    {
+      "fold": 5,
+      "accuracy_pct": 99.744,
+      "macro_f1": 0.8323,
+      "log_loss": 0.0106
+    }
+  ],
+  "confusion_matrix": [
+    [
+      3852,
+      8,
+      3
+    ],
+    [
+      8,
+      1978,
+      0
+    ],
+    [
+      6,
+      0,
+      7
+    ]
+  ],
+  "classification_report": {
+    "Khách Hàng Thường": {
+      "precision": 0.9963786859803414,
+      "recall": 0.9971524721718872,
+      "f1-score": 0.9967654289041273,
+      "support": 3863.0
+    },
+    "Khách Ngủ Đông": {
+      "precision": 0.9959718026183283,
+      "recall": 0.9959718026183283,
+      "f1-score": 0.9959718026183283,
+      "support": 1986.0
+    },
+    "Khách VIP (Cá Mập)": {
+      "precision": 0.7,
+      "recall": 0.5384615384615384,
+      "f1-score": 0.6086956521739131,
+      "support": 13.0
+    },
+    "accuracy": 0.9957352439440464,
+    "macro avg": {
+      "precision": 0.8974501628662231,
+      "recall": 0.8438619377505846,
+      "f1-score": 0.8671442945654562,
+      "support": 5862.0
+    },
+    "weighted avg": {
+      "precision": 0.9955835660085396,
+      "recall": 0.9957352439440464,
+      "f1-score": 0.9956359425682199,
+      "support": 5862.0
+    }
+  },
+  "permutation_importance": {
+    "Recency": {
+      "importance_mean": 0.62229,
+      "importance_std": 0.0397
+    },
+    "Frequency": {
+      "importance_mean": 0.33137,
+      "importance_std": 0.01617
+    },
+    "Monetary": {
+      "importance_mean": 0.33326,
+      "importance_std": 0.01183
+    }
+  }
+}

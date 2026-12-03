@@ -1,13 +1,19 @@
 from __future__ import annotations
-from services.xgb_tree_inspector import xgb_tree_inspector
+
 import io
+import json
+import os
 
 import pandas as pd
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from core.config import BASE_DIR
+from services.cluster_3d import build_3d_cluster_analysis
 from services.rfm_engine import rfm_engine
+from services.roi_simulator import simulate_campaign_roi
 from services.xgb_service import xgb_service
+from services.xgb_tree_inspector import xgb_tree_inspector
 
 router = APIRouter()
 
@@ -90,6 +96,7 @@ async def api_xgb_sensitivity(
         return JSONResponse({"status": "error", "message": "Model chưa nạp"}, status_code=500)
     return xgb_service.run_sensitivity_sweep(sweep_feature, recency, frequency, monetary)
 
+
 @router.get("/api/xgb-tree-insights")
 def api_xgb_tree_insights():
     if xgb_service.model is None:
@@ -98,6 +105,65 @@ def api_xgb_tree_insights():
         return JSONResponse(xgb_tree_inspector.inspect_booster(xgb_service.model))
     except Exception as exc:
         return JSONResponse({"status": "error", "message": f"Lỗi giải phẫu cây XGBoost: {exc}"}, status_code=500)
+
+
+@router.get("/api/xgb-cluster-3d")
+def api_xgb_cluster_3d(sample_limit: int = Query(800, ge=100, le=5000)):
+    if xgb_service.model is None:
+        return JSONResponse({"status": "error", "message": "Model chưa được nạp"}, status_code=500)
+    try:
+        return JSONResponse(build_3d_cluster_analysis(sample_limit=sample_limit))
+    except Exception as exc:
+        return JSONResponse({"status": "error", "message": f"Lỗi phân tích cụm 3D: {exc}"}, status_code=500)
+
+
+@router.post("/api/xgb-roi-simulate")
+async def api_xgb_roi_simulate(
+    recency: float = Form(...),
+    frequency: float = Form(...),
+    monetary: float = Form(...),
+    campaign_cost: float = Form(15.0),
+    discount_rate: float = Form(0.10),
+    expected_freq_boost: float = Form(1.0),
+    expected_monetary_boost: float = Form(120.0),
+    recency_reset_days: float = Form(7.0),
+):
+    if xgb_service.model is None:
+        return JSONResponse({"status": "error", "message": "Model chưa được nạp"}, status_code=500)
+    if recency < 0 or frequency < 1 or monetary <= 0:
+        return JSONResponse(
+            {"status": "error", "message": "Giá trị RFM không hợp lệ (Recency >= 0, Frequency >= 1, Monetary > 0)."},
+            status_code=400,
+        )
+    try:
+        result = simulate_campaign_roi(
+            recency=recency,
+            frequency=frequency,
+            monetary=monetary,
+            campaign_cost=campaign_cost,
+            discount_rate=discount_rate,
+            expected_freq_boost=expected_freq_boost,
+            expected_monetary_boost=expected_monetary_boost,
+            recency_reset_days=recency_reset_days,
+        )
+        return JSONResponse({"status": "ok", **result})
+    except Exception as exc:
+        return JSONResponse({"status": "error", "message": f"Lỗi mô phỏng ROI: {exc}"}, status_code=500)
+
+
+@router.get("/api/xgb-evaluation")
+def api_xgb_evaluation():
+    report_path = os.path.join(BASE_DIR, "models", "evaluation_report.json")
+    if not os.path.exists(report_path):
+        return JSONResponse(
+            {
+                "status": "not_ready",
+                "message": "Chưa có báo cáo kiểm định. Hãy chạy lệnh: python src/evaluate.py",
+            },
+            status_code=404,
+        )
+    with open(report_path, "r", encoding="utf-8") as f:
+        return JSONResponse({"status": "ok", "report": json.load(f)})
 
 
 @router.post("/predict-single-json")
