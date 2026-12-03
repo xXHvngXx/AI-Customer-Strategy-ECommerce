@@ -42,6 +42,11 @@
                     <i class="fa-solid fa-magnifying-glass-chart"></i> Khách Hàng Vùng Biên
                 </a>
             </li>
+            <li class="nav-item">
+                <a href="#section-booster" class="nav-link">
+                    <i class="fa-solid fa-diagram-project text-success"></i> Giải Phẫu Cây Booster
+                </a>
+            </li>
         </ul>
 
         <div class="position-absolute bottom-0 start-0 w-100 p-3 small border-top border-secondary bg-dark bg-opacity-50">
@@ -211,9 +216,80 @@
                 </table>
             </div>
         </div>
+
+        <div id="section-booster" class="card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h5 class="text-success fw-bold m-0"><i class="fa-solid fa-diagram-project"></i> Giải Phẫu Cấu Trúc Rừng Cây (XGBoost Booster Anatomy)</h5>
+                    <small>Trích xuất trực tiếp từ <code>model.get_booster().trees_to_dataframe()</code> — minh bạch hóa cơ chế chia nhánh bên trong mô hình.</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2 small">
+                    <span class="badge bg-dark border border-success px-3 py-2" id="badgeTotalTrees">Cây: --</span>
+                    <span class="badge bg-dark border border-info px-3 py-2" id="badgeSplitNodes">Nút chia: --</span>
+                    <span class="badge bg-dark border border-warning px-3 py-2" id="badgeLeafNodes">Nút lá: --</span>
+                </div>
+            </div>
+
+            <div class="row g-4 mb-4">
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100">
+                        <h6 class="text-info fw-bold mb-2">Đối Chiếu 3 Hệ Trọng Số (Weight vs Gain vs Cover)</h6>
+                        <p class="small mb-2">So sánh tần suất xuất hiện (Weight), mức giảm hàm mất mát (Gain) và độ phủ mẫu (Cover).</p>
+                        <div id="importanceCompareChart" style="width: 100%; height: 290px;"></div>
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+                    <div class="p-3 rounded bg-dark border border-secondary h-100">
+                        <h6 class="text-warning fw-bold mb-2">Biên Độ Ngưỡng Cắt Trên Toàn Rừng Cây</h6>
+                        <p class="small mb-3">Thống kê giá trị ngưỡng rẽ nhánh (Split Threshold) nhỏ nhất, trung vị và lớn nhất của từng đặc trưng.</p>
+                        <div class="table-responsive">
+                            <table class="table table-dark table-hover align-middle small mb-3">
+                                <thead>
+                                    <tr class="border-secondary">
+                                        <th>Đặc Trưng</th>
+                                        <th class="text-end">Số Nút Chia</th>
+                                        <th class="text-end">Min Split</th>
+                                        <th class="text-end">Trung Vị</th>
+                                        <th class="text-end">Max Split</th>
+                                        <th class="text-end">Avg Gain</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="thresholdSummaryBody">
+                                    <tr><td colspan="6" class="text-center">Đang giải phẫu ngưỡng cắt...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="alert alert-dark border-secondary mb-0 small">
+                            <i class="fa-solid fa-lightbulb text-warning me-1"></i>
+                            <strong>Ghi chú thuật toán:</strong> 300 cây tương ứng 100 vòng boosting × 3 lớp mục tiêu (<code>multi:softprob</code>).
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h6 class="text-light fw-bold mb-2"><i class="fa-solid fa-code-branch text-info me-1"></i> Top 12 Luật Rẽ Nhánh Có Information Gain Cao Nhất</h6>
+            <div class="table-responsive">
+                <table class="table table-dark table-striped table-hover align-middle small mb-0">
+                    <thead>
+                        <tr class="border-secondary">
+                            <th>Tree ID</th>
+                            <th>Node ID</th>
+                            <th>Đặc Trưng</th>
+                            <th>Điều Kiện Rẽ Nhánh (Split Rule)</th>
+                            <th class="text-end">Information Gain</th>
+                            <th class="text-end">Sample Cover</th>
+                        </tr>
+                    </thead>
+                    <tbody id="topSplitRulesBody">
+                        <tr><td colspan="6" class="text-center">Đang trích xuất luật chia nhánh...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/static/js/xgb_lab.js?v=1.0"></script>
+    <script src="/static/js/xgb_lab.js?v=1.1"></script>
 </body>
 </html>

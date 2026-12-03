@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     bindSweepControls();
     loadLabMetrics();
     runSensitivitySweep();
+    loadTreeInsights();
 });
 
 async function loadLabMetrics() {
@@ -220,4 +221,101 @@ async function runSensitivitySweep() {
     } catch (err) {
         console.error('Lỗi mô phỏng đường cong xác suất:', err);
     }
+}
+
+async function loadTreeInsights() {
+    try {
+        const res = await fetch('/api/xgb-tree-insights');
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') return;
+
+        const arch = data.architecture || {};
+        document.getElementById('badgeTotalTrees').textContent = `Tổng cây: ${arch.total_boosted_trees ?? '--'}`;
+        document.getElementById('badgeSplitNodes').textContent = `Nút chia: ${Number(arch.total_split_nodes || 0).toLocaleString()}`;
+        document.getElementById('badgeLeafNodes').textContent = `Nút lá: ${Number(arch.total_leaf_nodes || 0).toLocaleString()} (${arch.avg_leaves_per_tree || 0} lá/cây)`;
+
+        renderImportanceComparison(data.importance_comparison);
+        renderThresholdSummary(data.threshold_summary);
+        renderTopSplitRules(data.top_split_rules);
+    } catch (err) {
+        console.error('Lỗi tải dữ liệu giải phẫu cây XGBoost:', err);
+    }
+}
+
+function renderImportanceComparison(items) {
+    const chartEl = document.getElementById('importanceCompareChart');
+    if (!chartEl || !Array.isArray(items)) return;
+
+    const features = items.map(i => i.feature);
+    const traces = [
+        {
+            x: features,
+            y: items.map(i => i.weight_pct),
+            name: 'Weight (Tần suất chia)',
+            type: 'bar',
+            marker: { color: '#58a6ff' }
+        },
+        {
+            x: features,
+            y: items.map(i => i.gain_pct),
+            name: 'Gain (Giảm Loss)',
+            type: 'bar',
+            marker: { color: '#3fb950' }
+        },
+        {
+            x: features,
+            y: items.map(i => i.cover_pct),
+            name: 'Cover (Độ phủ mẫu)',
+            type: 'bar',
+            marker: { color: '#ff9a2e' }
+        }
+    ];
+
+    const layout = {
+        barmode: 'group',
+        paper_bgcolor: 'transparent',
+        plot_bgcolor: 'transparent',
+        font: { color: '#e6edf3', size: 11.5 },
+        yaxis: { title: 'Tỷ trọng (%)', range: [0, 108], ticksuffix: '%', gridcolor: '#21262d' },
+        legend: { orientation: 'h', y: 1.18, x: 0.5, xanchor: 'center' },
+        margin: { t: 35, b: 35, l: 50, r: 15 },
+        height: 285
+    };
+
+    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+}
+
+function renderThresholdSummary(rows) {
+    const tbody = document.getElementById('thresholdSummaryBody');
+    if (!tbody || !Array.isArray(rows)) return;
+
+    tbody.innerHTML = rows.map(r => `
+        <tr>
+            <td class="fw-bold text-info">${escapeHtml(r.feature)}</td>
+            <td class="text-end">${Number(r.split_count).toLocaleString()}</td>
+            <td class="text-end">${Number(r.min_split).toLocaleString()}</td>
+            <td class="text-end fw-bold text-warning">${Number(r.median_split).toLocaleString()}</td>
+            <td class="text-end">${Number(r.max_split).toLocaleString()}</td>
+            <td class="text-end text-success fw-semibold">${r.avg_gain}</td>
+        </tr>
+    `).join('');
+}
+
+function renderTopSplitRules(rules) {
+    const tbody = document.getElementById('topSplitRulesBody');
+    if (!tbody || !Array.isArray(rules)) return;
+
+    tbody.innerHTML = rules.map(rule => {
+        const badgeCls = rule.feature === 'Recency' ? 'bg-primary' : (rule.feature === 'Frequency' ? 'bg-warning text-dark' : 'bg-success');
+        return `
+            <tr>
+                <td class="fw-bold text-secondary">Tree #${rule.tree_id}</td>
+                <td><code>${escapeHtml(rule.node_id)}</code></td>
+                <td><span class="badge ${badgeCls}">${escapeHtml(rule.feature)}</span></td>
+                <td><code class="text-info fw-bold">${escapeHtml(rule.rule_text)}</code></td>
+                <td class="text-end text-success fw-bold">${Number(rule.gain).toLocaleString()}</td>
+                <td class="text-end">${Number(rule.cover).toLocaleString()}</td>
+            </tr>
+        `;
+    }).join('');
 }
