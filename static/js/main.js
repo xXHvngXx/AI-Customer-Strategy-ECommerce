@@ -211,23 +211,30 @@ if (crmForm) {
                     latencyBadge.classList.remove('d-none');
                 }
 
-                const alertClass = data.code === 2
-                    ? 'alert-success border-success'
-                    : (data.code === 1 ? 'alert-danger border-danger' : 'alert-info border-info');
+                const cardStyle = data.code === 2
+                    ? 'background: linear-gradient(145deg, rgba(20, 83, 45, 0.45), rgba(15, 23, 42, 0.95)); border: 1px solid #22c55e; border-left: 5px solid #22c55e;'
+                    : (data.code === 1
+                        ? 'background: linear-gradient(145deg, rgba(127, 29, 29, 0.45), rgba(15, 23, 42, 0.95)); border: 1px solid #ef4444; border-left: 5px solid #ef4444;'
+                        : 'background: linear-gradient(145deg, rgba(12, 74, 110, 0.45), rgba(15, 23, 42, 0.95)); border: 1px solid #38bdf8; border-left: 5px solid #38bdf8;');
+                const titleColor = data.code === 2
+                    ? '#4ade80'
+                    : (data.code === 1 ? '#f87171' : '#38bdf8');
                 const iconClass = data.code === 2
                     ? 'fa-crown'
                     : (data.code === 1 ? 'fa-triangle-exclamation' : 'fa-user-check');
                 const confidenceHtml = data.confidence !== undefined
-                    ? `<span class="badge bg-dark text-light border border-secondary ms-2">Độ tin cậy: ${data.confidence}%</span>`
+                    ? `<span class="badge bg-dark text-light border border-secondary ms-2" style="font-size: 13px;">Độ chắc chắn: ${data.confidence}%</span>`
                     : '';
 
                 resultContent.innerHTML = `
-                    <div class="alert ${alertClass} animate-fade-in shadow-sm border-start border-4 mt-2">
-                        <h4 class="alert-heading fw-bold mb-2 d-flex flex-wrap align-items-center">
-                            <span><i class="fa-solid ${iconClass}"></i> ${escapeHtml(data.segment)}</span>
+                    <div class="p-3 rounded-3 animate-fade-in shadow-sm mt-2" style="${cardStyle}">
+                        <h4 class="fw-bold mb-2 d-flex flex-wrap align-items-center" style="color: ${titleColor};">
+                            <span><i class="fa-solid ${iconClass} me-1"></i> ${escapeHtml(data.segment)}</span>
                             ${confidenceHtml}
                         </h4>
-                        <p class="mb-0 text-dark"><strong><i class="fa-solid fa-chess-knight"></i> Chiến thuật đề xuất:</strong> ${escapeHtml(data.strategy)}</p>
+                        <p class="mb-0" style="color: #e2e8f0; line-height: 1.6;">
+                            <strong class="text-warning"><i class="fa-solid fa-chess-knight me-1"></i> Hành động đề xuất:</strong> ${escapeHtml(data.strategy)}
+                        </p>
                     </div>
                 `;
 
@@ -266,81 +273,148 @@ if (crmForm) {
     });
 }
 
-const batchAjaxForm = document.getElementById('batchAjaxForm');
-if (batchAjaxForm) {
-    batchAjaxForm.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        const fileInput = document.getElementById('batchCsvFile');
-        const submitBtn = document.getElementById('batchSubmitBtn');
-        const resultDiv = document.getElementById('batchAjaxResult');
-        const exportBtn = document.getElementById('exportBatchCsvBtn');
+async function processBatchFile(fileObj) {
+    const submitBtn = document.getElementById('batchSubmitBtn');
+    const quickBtn = document.getElementById('quickSampleBatchBtn');
+    const resultDiv = document.getElementById('batchAjaxResult');
+    const exportBtn = document.getElementById('exportBatchCsvBtn');
 
-        if (!fileInput || !fileInput.files.length) return;
-
+    if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang phân lớp hàng loạt...';
-        resultDiv.innerHTML = '';
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang phân tích...';
+    }
+    if (quickBtn) {
+        quickBtn.disabled = true;
+        quickBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang nạp & phân tích...';
+    }
+    if (resultDiv) resultDiv.innerHTML = '';
 
-        const formData = new FormData();
-        formData.append('file', fileInput.files[0]);
+    const formData = new FormData();
+    formData.append('file', fileObj);
 
-        try {
-            const res = await fetch('/predict-batch-json', { method: 'POST', body: formData });
-            const data = await res.json();
+    try {
+        const res = await fetch('/predict-batch-json', { method: 'POST', body: formData });
+        const data = await res.json();
 
-            if (!res.ok || data.status !== 'ok') {
-                resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(data.message || 'Lỗi xử lý tệp CSV.')}</div>`;
-                if (exportBtn) exportBtn.classList.add('d-none');
-                return;
-            }
-
-            latestBatchCsvData = data.csv_content;
-            if (exportBtn) exportBtn.classList.remove('d-none');
-
-            const summaryBadges = Object.entries(data.summary || {})
-                .map(([k, v]) => `<span class="badge bg-dark border border-secondary me-2 px-3 py-2">${escapeHtml(k)}: <strong>${v}</strong></span>`)
-                .join('');
-
-            const headerHtml = data.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('');
-            const rowsHtml = data.preview_rows.map(row => {
-                const cells = data.columns.map(col => {
-                    const val = row[col];
-                    if (col === 'Phan_Khuc_AI') {
-                        const cls = String(val).includes('VIP') ? 'text-success fw-bold' : (String(val).includes('Ngủ') ? 'text-danger fw-bold' : 'text-info fw-bold');
-                        return `<td class="${cls}">${escapeHtml(val)}</td>`;
-                    }
-                    return `<td>${escapeHtml(val)}</td>`;
-                }).join('');
-                return `<tr>${cells}</tr>`;
-            }).join('');
-
-            resultDiv.innerHTML = `
-                <div class="alert alert-success animate-fade-in shadow-sm">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-                        <h5 class="fw-bold m-0"><i class="fa-solid fa-check-circle"></i> Đã quét thành công ${data.total_records} bản ghi!</h5>
-                        <span class="badge bg-dark">Thời gian xử lý: ${data.latency_ms}ms</span>
-                    </div>
-                    <div class="mt-2">${summaryBadges}</div>
-                </div>
-                <div class="table-responsive mt-3 rounded border border-secondary shadow-sm">
-                    <table class="table table-dark table-striped table-hover small mb-0">
-                        <thead><tr>${headerHtml}</tr></thead>
-                        <tbody>${rowsHtml}</tbody>
-                    </table>
-                </div>
-            `;
-        } catch (err) {
-            resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in">Mất kết nối máy chủ khi tải lên CSV.</div>`;
-        } finally {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = '<i class="fa-solid fa-microchip"></i> Khởi động Batch Processing';
+        if (!res.ok || data.status !== 'ok') {
+            resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(data.message || 'Lỗi xử lý tệp CSV.')}</div>`;
+            if (exportBtn) exportBtn.classList.add('d-none');
+            return;
         }
+
+        latestBatchCsvData = data.csv_content;
+        if (exportBtn) exportBtn.classList.remove('d-none');
+
+        const colNames = {
+            CustomerID: 'Mã Khách Hàng',
+            'Customer ID': 'Mã Khách Hàng',
+            Recency: 'Ngày Chưa Mua',
+            Frequency: 'Số Lượt Mua',
+            Monetary: 'Tổng Chi Tiêu ($)',
+            Segment_Code: 'Mã Nhóm',
+            Phan_Khuc_AI: 'Phân Nhóm Khách Hàng',
+            Do_Tin_Cay: 'Độ Chắc Chắn (%)'
+        };
+
+        const summaryBadges = Object.entries(data.summary || {})
+            .map(([k, v]) => {
+                const badgeTone = String(k).includes('VIP') ? 'border-success text-success' : (String(k).includes('Ngủ') ? 'border-danger text-danger' : 'border-info text-info');
+                return `<span class="badge bg-dark border ${badgeTone} me-2 px-3 py-2 fs-6">${escapeHtml(k)}: <strong>${v} khách</strong></span>`;
+            })
+            .join('');
+
+        const headerHtml = data.columns.map(c => `<th class="py-2">${escapeHtml(colNames[c] || c)}</th>`).join('');
+        const rowsHtml = data.preview_rows.map(row => {
+            const cells = data.columns.map(col => {
+                const val = row[col];
+                if (col === 'Phan_Khuc_AI') {
+                    const strVal = String(val);
+                    const hexColor = strVal.includes('VIP')
+                        ? '#4ade80'
+                        : (strVal.includes('Ngủ') ? '#f87171' : '#38bdf8');
+                    return `<td class="fw-bold" style="color: ${hexColor} !important;">${escapeHtml(val)}</td>`;
+                }
+                if (col === 'Monetary') {
+                    const num = Number(val);
+                    return `<td class="fw-semibold" style="color: #fbbf24 !important;">${isFinite(num) ? '$' + num.toLocaleString() : escapeHtml(val)}</td>`;
+                }
+                return `<td class="text-light">${escapeHtml(val)}</td>`;
+            }).join('');
+            return `<tr>${cells}</tr>`;
+        }).join('');
+
+        resultDiv.innerHTML = `
+            <div class="p-3 rounded-3 mb-3 animate-fade-in" style="background: linear-gradient(145deg, rgba(20, 83, 45, 0.35), rgba(15, 23, 42, 0.9)); border: 1px solid #22c55e;">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+                    <h5 class="fw-bold text-success m-0"><i class="fa-solid fa-check-circle"></i> Đã phân loại xong ${data.total_records} khách hàng!</h5>
+                    <span class="badge bg-dark border border-secondary text-light">Tốc độ xử lý: ${data.latency_ms}ms</span>
+                </div>
+                <div class="mt-2">${summaryBadges}</div>
+            </div>
+            <div class="table-responsive mt-3 rounded border border-secondary shadow-sm">
+                <table class="table table-dark table-striped table-hover align-middle mb-0" style="font-size: 14px;">
+                    <thead><tr class="border-secondary">${headerHtml}</tr></thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+        `;
+    } catch (err) {
+        resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in">Mất kết nối máy chủ khi phân tích danh sách.</div>`;
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-microchip"></i> Phân Tích Tệp Đã Chọn';
+        }
+        if (quickBtn) {
+            quickBtn.disabled = false;
+            quickBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Chạy Thử Ngay Dữ Liệu Mẫu (20 KH)';
+        }
+    }
+}
+
+async function runQuickSampleBatch() {
+    try {
+        const sampleRes = await fetch('/api/sample-batch-csv');
+        if (!sampleRes.ok) throw new Error('HTTP ' + sampleRes.status);
+        const blob = await sampleRes.blob();
+        const sampleFile = new File([blob], 'danh_sach_mau_20_khach_hang.csv', { type: 'text/csv' });
+        await processBatchFile(sampleFile);
+    } catch (err) {
+        const resultDiv = document.getElementById('batchAjaxResult');
+        if (resultDiv) {
+            resultDiv.innerHTML = `<div class="alert alert-danger animate-fade-in">Không thể nạp tệp mẫu từ máy chủ.</div>`;
+        }
+    }
+}
+
+const batchCsvInput = document.getElementById('batchCsvFile');
+if (batchCsvInput) {
+    batchCsvInput.addEventListener('change', async function() {
+        if (!this.files || !this.files.length) return;
+        const selectedFile = this.files[0];
+        await processBatchFile(selectedFile);
     });
 }
 
+
+async function submitSelectedBatchFile() {
+    const fileInput = document.getElementById('batchCsvFile');
+    const resultDiv = document.getElementById('batchAjaxResult');
+    if (!fileInput || !fileInput.files || !fileInput.files.length) {
+        if (resultDiv) {
+            resultDiv.innerHTML = `<div class="alert alert-warning animate-fade-in"><i class="fa-solid fa-circle-info"></i> Vui lòng chọn một tệp <strong>.CSV</strong> trước hoặc bấm nút màu vàng để chạy thử dữ liệu mẫu.</div>`;
+        }
+        return;
+    }
+    await processBatchFile(fileInput.files[0]);
+}
+
+
+
+
 function exportBatchResultCsv() {
     if (!latestBatchCsvData) return;
-    const blob = new Blob([latestBatchCsvData], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\uFEFF' + latestBatchCsvData], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -497,6 +571,13 @@ function loadMarketInsightsAndGlobe() {
                         </tr>
                     `;
                 }).join('');
+
+                const insightBox = document.getElementById('marketNetworkInsight');
+                if (insightBox) {
+                    const leader = resData.top_table[0];
+                    const secondary = resData.top_table.slice(1, 4).map(r => r.country).join(', ');
+                    insightBox.innerHTML = `<i class="fa-solid fa-circle-info text-info me-1"></i> <strong class="text-white">Phân tích tự động:</strong> Thị trường <strong class="text-info">${escapeHtml(leader.country)}</strong> chiếm <strong class="text-success">${leader.percentage}%</strong> tổng doanh thu (<strong class="text-warning">${formatShortUsd(Number(leader.revenue) || 0)}</strong>). Các thị trường kế tiếp gồm <span class="text-white fw-semibold">${escapeHtml(secondary)}</span> đóng vai trò mở rộng nguồn thu quốc tế.`;
+                }
             }
 
             renderGlobeWithData(resData.globe_points);

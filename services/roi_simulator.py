@@ -22,14 +22,12 @@ def simulate_campaign_roi(
 
     feature_cols = ["Recency", "Frequency", "Monetary"]
 
-    # 1. Trạng thái hiện tại (Baseline)
     df_before = pd.DataFrame(
         [{"Recency": float(recency), "Frequency": float(frequency), "Monetary": float(monetary)}]
     )
     probs_before = xgb_service.model.predict_proba(df_before[feature_cols])[0]
     pred_before = int(np.argmax(probs_before))
 
-    # 2. Trạng thái sau tác động chiến dịch (Counterfactual)
     new_recency = float(min(recency, recency_reset_days))
     new_frequency = float(frequency + max(0.0, expected_freq_boost))
     new_monetary = float(monetary + max(0.0, expected_monetary_boost))
@@ -40,14 +38,13 @@ def simulate_campaign_roi(
     probs_after = xgb_service.model.predict_proba(df_after[feature_cols])[0]
     pred_after = int(np.argmax(probs_after))
 
-    # 3. Tính toán bài toán kinh tế (Net Incremental Revenue & ROI)
     gross_incremental = max(0.0, new_monetary - monetary)
     discount_deduction = gross_incremental * max(0.0, min(1.0, discount_rate))
     net_incremental_revenue = gross_incremental - discount_deduction
     net_profit = net_incremental_revenue - max(0.0, campaign_cost)
     roi_percent = (net_profit / campaign_cost * 100.0) if campaign_cost > 0 else 0.0
 
-    vip_index = 2  # Giả định lớp 2 là nhóm giá trị cao nhất theo thứ tự sắp xếp Monetary
+    vip_index = 2
     vip_prob_lift = float((probs_after[vip_index] - probs_before[vip_index]) * 100.0)
 
     return {

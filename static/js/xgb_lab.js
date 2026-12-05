@@ -87,14 +87,23 @@ function renderConfusionMatrix(matrix, labels) {
         paper_bgcolor: 'transparent',
         plot_bgcolor: 'transparent',
         font: { color: '#e6edf3', size: 12 },
-        xaxis: { title: 'Nhãn Dự Báo (XGBoost)', side: 'bottom' },
-        yaxis: { title: 'Nhãn Chuẩn (K-Means)', autorange: 'reversed' },
+        xaxis: {
+            title: { text: 'Nhãn Dự Báo (XGBoost)', standoff: 12 },
+            side: 'bottom'
+        },
+        yaxis: {
+            title: { text: 'Nhãn Chuẩn (K-Means)', standoff: 16 },
+            autorange: 'reversed'
+        },
         annotations: annotations,
-        margin: { t: 20, b: 55, l: 135, r: 20 },
+        margin: { t: 20, b: 60, l: 165, r: 20 },
         height: 330
     };
 
-    Plotly.newPlot(chartEl, heatmapData, layout, { responsive: true });
+    Plotly.newPlot(chartEl, heatmapData, layout, {
+        responsive: true,
+        displayModeBar: false
+    });
 }
 
 function renderClassReport(report) {
@@ -115,7 +124,7 @@ function renderClassReport(report) {
     }).join('');
 }
 
-/* ======================== 1. KHÔNG GIAN PHÂN CỤM 3D RFM ======================== */
+/* ======================== KHÔNG GIAN PHÂN CỤM 3D RFM ======================== */
 async function load3DClusterSpace() {
     const chartEl = document.getElementById('cluster3dChart');
     if (!chartEl) return;
@@ -186,13 +195,16 @@ function render3DScatter(chartEl, points, centroids) {
             xaxis: { title: 'Recency (Ngày)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
             yaxis: { title: 'Frequency (Đơn)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
             zaxis: { title: 'Monetary ($)', backgroundcolor: '#0d1117', gridcolor: '#30363d', showbackground: true },
+            camera: {
+                eye: { x: 1.55, y: 1.55, z: 1.15 }
+            }
         },
         legend: { orientation: 'h', y: 1.05, x: 0.5, xanchor: 'center' },
-        margin: { t: 10, b: 10, l: 0, r: 0 },
+        margin: { t: 10, b: 25, l: 10, r: 10 },
         height: 415
     };
 
-    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+    Plotly.newPlot(chartEl, traces, layout, { responsive: false , displayModeBar: false });
 }
 
 function renderCentroidsTable(centroids) {
@@ -227,15 +239,33 @@ function renderDisagreementTable(records) {
             <td class="fw-bold text-info">#${r.customer_id}</td>
             <td><small>${escapeHtml(r.kmeans_segment)}</small></td>
             <td><small class="text-warning fw-semibold">${escapeHtml(r.xgb_segment)}</small></td>
-            <td class="text-end">${r.confidence_pct}%</td>
+            <td class="text-end fw-semibold">${Number(r.confidence_pct).toFixed(2)}%</td>
         </tr>
     `).join('');
 }
 
-/* ======================== 2. MÔ PHỎNG CHIẾN DỊCH & ROI ======================== */
+/* ======================== MÔ PHỎNG CHIẾN DỊCH & ROI ======================== */
 function bindRoiControls() {
     document.getElementById('runRoiSimBtn')?.addEventListener('click', runRoiSimulation);
 }
+
+function fillRoiPreset(r, f, m, cost, disc, fBoost, mBoost, rNew) {
+    document.getElementById('roiRecency').value = r;
+    document.getElementById('roiFrequency').value = f;
+    document.getElementById('roiMonetary').value = m;
+    document.getElementById('roiCost').value = cost;
+    document.getElementById('roiDiscount').value = disc;
+    document.getElementById('roiFreqBoost').value = fBoost;
+    document.getElementById('roiMonetaryBoost').value = mBoost;
+    document.getElementById('roiRecencyReset').value = rNew;
+
+    const badge = document.getElementById('roiRecommendationBadge');
+    if (badge) {
+        badge.textContent = 'Đã nạp thông số — Bấm nút vàng để chạy';
+        badge.className = 'badge bg-dark border border-info text-info px-3 py-2';
+    }
+}
+
 
 async function runRoiSimulation() {
     const formData = new URLSearchParams();
@@ -317,10 +347,10 @@ function renderRoiProbabilityChart(beforeProbs, afterProbs) {
         height: 190
     };
 
-    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+    Plotly.newPlot(chartEl, traces, layout, { responsive: false , displayModeBar: false });
 }
 
-/* ======================== 3. VÙNG BIÊN & SENSITIVITY ======================== */
+/* ======================== VÙNG BIÊN & SENSITIVITY ======================== */
 function renderBorderlineCases(cases) {
     const tbody = document.getElementById('borderlineTableBody');
     if (!tbody || !Array.isArray(cases)) return;
@@ -428,13 +458,13 @@ async function runSensitivitySweep() {
             height: 315
         };
 
-        Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+        Plotly.newPlot(chartEl, traces, layout, { responsive: false , displayModeBar: false });
     } catch (err) {
         console.error('Lỗi mô phỏng đường cong xác suất:', err);
     }
 }
 
-/* ======================== 4. BOOSTER ANATOMY & 5-FOLD CV ======================== */
+/* ======================== BOOSTER ANATOMY & 5-FOLD CV ======================== */
 async function loadTreeInsights() {
     try {
         const res = await fetch('/api/xgb-tree-insights');
@@ -494,7 +524,7 @@ function renderImportanceComparison(items) {
         height: 285
     };
 
-    Plotly.newPlot(chartEl, traces, layout, { responsive: true });
+    Plotly.newPlot(chartEl, traces, layout, { responsive: false, displayModeBar: false });
 }
 
 function renderThresholdSummary(rows) {
@@ -574,7 +604,7 @@ async function loadCrossValidationReport() {
                 yaxis: { title: 'Độ giảm Macro F1', gridcolor: '#21262d' },
                 margin: { t: 15, b: 35, l: 55, r: 15 },
                 height: 215
-            }, { responsive: true });
+            }, { responsive: false, displayModeBar: false });
         }
     } catch (err) {
         console.error('Lỗi tải báo cáo 5-Fold CV:', err);

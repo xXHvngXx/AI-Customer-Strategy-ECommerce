@@ -1,5 +1,7 @@
 venv/
+.venv/
 __pycache__/
-*.joblib
-*.csv
+*.py[cod]
 .ipynb_checkpoints/
+.vscode/*
+!.vscode/launch.json

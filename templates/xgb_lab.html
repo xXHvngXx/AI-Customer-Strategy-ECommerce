@@ -147,15 +147,15 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="alert alert-dark border-secondary mt-auto mb-0 small">
+                    <div class="mt-auto mb-0 small rounded-3 p-3" style="background: linear-gradient(145deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.65)); border: 1px solid #334155; border-left: 4px solid #38bdf8; color: #e2e8f0; line-height: 1.6;">
                         <i class="fa-solid fa-circle-info text-info me-1"></i>
-                        Nhóm <strong>Khách VIP (Cá Mập)</strong> có quy mô nhỏ nhưng Precision đạt <strong>100%</strong>, đảm bảo không phân bổ nhầm ngân sách đặc quyền cho khách hàng phổ thông.
+                        Nhóm <strong class="text-success">Khách VIP (Cá Mập)</strong> có quy mô nhỏ nhưng Precision đạt <strong class="text-warning">100%</strong>, đảm bảo không phân bổ nhầm ngân sách đặc quyền cho khách hàng phổ thông.
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- MỚI 1: KHÔNG GIAN PHÂN CỤM 3D RFM -->
+        <!-- KHÔNG GIAN PHÂN CỤM 3D RFM -->
         <div id="section-cluster3d" class="card p-4 mb-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div>
@@ -215,14 +215,27 @@
             </div>
         </div>
 
-        <!-- MỚI 2: MÔ PHỎNG CHIẾN DỊCH & LỢI NHUẬN RÒNG ROI -->
+        <!-- MÔ PHỎNG CHIẾN DỊCH & LỢI NHUẬN RÒNG ROI -->
         <div id="section-roi" class="card p-4 mb-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div>
                     <h5 class="text-warning fw-bold m-0"><i class="fa-solid fa-sack-dollar"></i> Bộ Mô Phỏng Phản Thực Tế & Lợi Nhuận Chiến Dịch (Counterfactual ROI)</h5>
                     <small>Dự phóng khả năng nâng hạng phân khúc và tính toán điểm hòa vốn ngân sách ưu đãi dựa trên <code>predict_proba</code>.</small>
                 </div>
-                <span class="badge bg-dark border border-warning px-3 py-2" id="roiRecommendationBadge">Sẵn sàng mô phỏng</span>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Kịch bản mẫu ROI">
+                        <button type="button" class="btn btn-outline-danger smooth-btn" onclick="fillRoiPreset(420, 5, 300, 15, 0.15, 2, 250, 5)">
+                            <i class="fa-solid fa-rotate-left"></i> Cứu Khách Ngủ Đông
+                        </button>
+                        <button type="button" class="btn btn-outline-info smooth-btn" onclick="fillRoiPreset(45, 18, 4200, 35, 0.12, 4, 1500, 3)">
+                            <i class="fa-solid fa-arrow-trend-up"></i> Kích Cầu Khách Thường
+                        </button>
+                        <button type="button" class="btn btn-outline-success smooth-btn" onclick="fillRoiPreset(15, 1100, 120000, 200, 0.08, 200, 45000, 2)">
+                            <i class="fa-solid fa-crown"></i> Nâng Hạng Lên VIP
+                        </button>
+                    </div>
+                    <span class="badge bg-dark border border-warning px-3 py-2" id="roiRecommendationBadge">Sẵn sàng mô phỏng</span>
+                </div>
             </div>
 
             <div class="row g-4">
@@ -449,9 +462,9 @@
                                 </tbody>
                             </table>
                         </div>
-                        <div class="alert alert-dark border-secondary mb-0 small">
+                        <div class="mb-0 small rounded-3 p-3" style="background: linear-gradient(145deg, rgba(15, 23, 42, 0.9), rgba(30, 41, 59, 0.65)); border: 1px solid #334155; border-left: 4px solid #fbbf24; color: #e2e8f0; line-height: 1.6;">
                             <i class="fa-solid fa-lightbulb text-warning me-1"></i>
-                            <strong>Ghi chú thuật toán:</strong> 300 cây tương ứng 100 vòng boosting × 3 lớp mục tiêu (<code>multi:softprob</code>).
+                            <strong class="text-white">Ghi chú thuật toán:</strong> 300 cây tương ứng 100 vòng boosting × 3 lớp mục tiêu (<code class="text-info">multi:softprob</code>).
                         </div>
                     </div>
                 </div>
@@ -477,7 +490,7 @@
             </div>
         </div>
 
-        <!-- MỚI 3: KIỂM ĐỊNH CHÉO 5-FOLD CV & PERMUTATION IMPORTANCE -->
+        <!-- KIỂM ĐỊNH CHÉO 5-FOLD CV & PERMUTATION IMPORTANCE -->
         <div id="section-cv" class="card p-4 mb-4">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
                 <div>
